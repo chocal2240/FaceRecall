@@ -1,0 +1,1 @@
+"""FaceRecall consent relay service."""
