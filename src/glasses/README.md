@@ -1,3 +1,3 @@
 # Rokid 眼镜端
 
-此目录预留给可选的 YodaOS-Sprite 原生 Android APK，负责采集和镜片显示。若 CXR-L 的 Custom View 能覆盖验证目标，手机端可以单独完成接入。定版前需要确认目标设备及镜腿输入、多帧、断网和重连能力。详见[可行性分析](../../docs/feasibility-analysis.md)。
+此目录预留给乐奇眼镜联调。拿到目标型号后，从官方示例验证取一张图和镜片显示固定文本，再试在手机或老师专用服务器上识别后回显姓名。详见[可行性分析](../../docs/feasibility-analysis.md)。

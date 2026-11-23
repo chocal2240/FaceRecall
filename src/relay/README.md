@@ -1,6 +1,6 @@
-# 授权中转服务
+# Python 服务骨架
 
-当前实现 FastAPI 入口和 `GET /healthz`，用于验证服务可以启动。授权记录、加密特征包中转、回执和撤回同步是该模块的后续职责。
+当前实现 FastAPI 入口和 `GET /healthz`。首个 Demo 可复用这个骨架实现本地照片录入、小库识别和手机页面。详见[工程架构](../../docs/architecture.md)。
 
 在仓库根目录的 Python 虚拟环境中运行以下命令。
 
