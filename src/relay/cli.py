@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
 
-from .gallery import enroll
+from .gallery import enroll, fill_faculty_positions
 from .recognition import DETECTOR, RECOGNIZER, PhotoError, face_engine, runtime_home
 
 MODEL_ORIGIN = "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models"
@@ -19,6 +19,31 @@ MODEL_ASSETS = {
         "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79",
     ),
 }
+FACULTY_POSITIONS = {"院士", "教授", "青年研究员", "副教授", "讲师", "教授级高级实验师", "工程师", "博士后"}
+
+
+def faculty_position(row: dict[str, str]) -> str:
+    for field in ("职位", "职务", "职称"):
+        value = (row.get(field) or "").strip()
+        if value:
+            return value
+    category = (row.get("类别") or "").removesuffix("（英文站补充）").strip()
+    return category if category in FACULTY_POSITIONS else ""
+
+
+def sync_positions(manifest: Path) -> int:
+    with manifest.open(encoding="utf-8-sig", newline="") as file:
+        reader = csv.DictReader(file)
+        if "详情页" not in (reader.fieldnames or ()):
+            raise ValueError("Manifest column required: 详情页")
+        positions = {}
+        for row in reader:
+            source = (row["详情页"] or "").strip()
+            position = faculty_position(row)
+            if source and position:
+                positions[f"faculty:{source}"] = position
+    print(f"positions_updated={fill_faculty_positions(positions)}")
+    return 0
 
 
 def download_models() -> None:
@@ -72,7 +97,7 @@ def import_faculty(manifest: Path) -> int:
                 raise ValueError("Missing source record identifier")
             photo = image_path(root, row["本地文件"] or "").read_bytes()
             feature = engine.encode(photo)
-            added = enroll(row["姓名"] or "", photo, feature, source_key=f"faculty:{detail}")
+            added = enroll(row["姓名"] or "", photo, feature, source_key=f"faculty:{detail}", position=faculty_position(row))
         except PhotoError:
             counts["skipped"] += 1
         except (OSError, ValueError):
@@ -86,16 +111,20 @@ def import_faculty(manifest: Path) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="FaceRecall Demo1")
+    parser = argparse.ArgumentParser(description="FaceRecall")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("models", help="Download and verify YuNet and SFace")
     faculty = commands.add_parser("import-faculty", help="Build the gallery from the faculty CSV")
     faculty.add_argument("manifest", type=Path)
+    titles = commands.add_parser("sync-positions", help="Fill existing positions from the faculty CSV")
+    titles.add_argument("manifest", type=Path)
     args = parser.parse_args()
     try:
         if args.command == "models":
             download_models()
             return 0
+        if args.command == "sync-positions":
+            return sync_positions(args.manifest)
         return import_faculty(args.manifest)
     except URLError:
         parser.exit(1, "Model download failed. Check access to the OpenCV Zoo download host.\n")

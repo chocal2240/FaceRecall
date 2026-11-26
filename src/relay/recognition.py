@@ -1,4 +1,6 @@
+import hashlib
 import os
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from threading import Lock
@@ -11,10 +13,50 @@ RECOGNIZER = "face_recognition_sface_2021dec.onnx"
 MODEL_VERSION = "yunet-2023mar_sface-2021dec"
 MAX_PHOTO_BYTES = 10 * 1024 * 1024
 MIN_FACE_SIDE = 60
+MIN_QUERY_FACE_SIDE = 24
+DETECTION_EDGE = 1600
+TILE_EDGE = 1280
+TILE_OVERLAP = 256
+MAX_TILE_IMAGE_EDGE = 4608
 
 
 class PhotoError(ValueError):
     pass
+
+
+@dataclass(frozen=True)
+class Face:
+    id: str
+    box: tuple[int, int, int, int]
+    feature: np.ndarray | None
+    issue: str | None
+
+
+def decode_photo(photo: bytes) -> np.ndarray:
+    if not photo or len(photo) > MAX_PHOTO_BYTES:
+        raise PhotoError("请选择一张不超过 10 MB 的照片。")
+    try:
+        image = cv2.imdecode(np.frombuffer(photo, dtype=np.uint8), cv2.IMREAD_COLOR)
+    except cv2.error as error:
+        raise PhotoError("照片无法读取，请试试 JPG 或 PNG。") from error
+    if image is None:
+        raise PhotoError("照片无法读取，请试试 JPG 或 PNG。")
+    return image
+
+
+def resize_to_fit(image: np.ndarray, limit: int) -> np.ndarray:
+    height, width = image.shape[:2]
+    if max(height, width) <= limit:
+        return image
+    scale = limit / max(height, width)
+    return cv2.resize(
+        image, (max(1, round(width * scale)), max(1, round(height * scale))), interpolation=cv2.INTER_AREA
+    )
+
+
+def tile_starts(length: int) -> list[int]:
+    last = max(0, length - TILE_EDGE)
+    return [*range(0, last, TILE_EDGE - TILE_OVERLAP), last]
 
 
 def runtime_home() -> Path:
@@ -36,14 +78,8 @@ class FaceEngine:
         self.lock = Lock()
 
     def encode(self, photo: bytes) -> np.ndarray:
-        if not photo or len(photo) > MAX_PHOTO_BYTES:
-            raise PhotoError("请选择一张不超过 10 MB 的照片。")
-        try:
-            image = cv2.imdecode(np.frombuffer(photo, dtype=np.uint8), cv2.IMREAD_COLOR)
-        except cv2.error as error:
-            raise PhotoError("照片无法读取，请试试 JPG 或 PNG。") from error
-        if image is None:
-            raise PhotoError("照片无法读取，请试试 JPG 或 PNG。")
+        """Keep the single-photo path used by Demo1 and the faculty importer."""
+        image = decode_photo(photo)
         height, width = image.shape[:2]
         if max(height, width) > 960:
             scale = 960 / max(height, width)
@@ -63,12 +99,101 @@ class FaceEngine:
                 raise PhotoError("照片中有多张人脸，请选择单人照片。")
             if min(faces[0, 2:4]) < MIN_FACE_SIDE:
                 raise PhotoError("人脸在照片中太小，请换一张近照。")
-            aligned = self.recognizer.alignCrop(image, faces[0])
-            feature = self.recognizer.feature(aligned).reshape(-1)
-            length = np.linalg.norm(feature)
-            if feature.size != 128 or not np.isfinite(length) or length == 0:
-                raise PhotoError("无法提取有效特征，请换一张照片。")
-            return (feature / length).astype("<f4")
+            return self._feature(image, faces[0])
+
+    def _feature(self, image: np.ndarray, face: np.ndarray) -> np.ndarray:
+        aligned = self.recognizer.alignCrop(image, face)
+        feature = self.recognizer.feature(aligned).reshape(-1)
+        length = np.linalg.norm(feature)
+        if feature.size != 128 or not np.isfinite(length) or length == 0:
+            raise PhotoError("无法提取有效特征，请换一张照片。")
+        return (feature / length).astype("<f4")
+
+    def _detect(self, image: np.ndarray) -> list[np.ndarray]:
+        height, width = image.shape[:2]
+        if min(height, width) < 16:
+            return []
+        self.detector.setInputSize((width, height))
+        _, faces = self.detector.detect(image)
+        return [] if faces is None else list(faces)
+
+    def _candidates(self, image: np.ndarray) -> list[np.ndarray]:
+        whole = resize_to_fit(image, DETECTION_EDGE)
+        height, width = image.shape[:2]
+        whole_height, whole_width = whole.shape[:2]
+        found = self._detect(whole)
+        if not found:
+            # Retry the opposite pose on small, single-subject photos.
+            for face in self._detect(cv2.flip(whole, 1)):
+                face[0] = whole_width - face[0] - face[2]
+                points = face[4:14].reshape(5, 2)
+                points[:] = points[[1, 0, 2, 4, 3]]
+                points[:, 0] = whole_width - 1 - points[:, 0]
+                found.append(face)
+        for face in found:
+            face[:14:2] *= width / whole_width
+            face[1:14:2] *= height / whole_height
+
+        if max(height, width) > DETECTION_EDGE:
+            tiled = resize_to_fit(image, MAX_TILE_IMAGE_EDGE)
+            tiled_height, tiled_width = tiled.shape[:2]
+            for y in tile_starts(tiled_height):
+                for x in tile_starts(tiled_width):
+                    for face in self._detect(tiled[y:y + TILE_EDGE, x:x + TILE_EDGE]):
+                        face[0] += x
+                        face[1] += y
+                        face[4:14:2] += x
+                        face[5:14:2] += y
+                        face[:14:2] *= width / tiled_width
+                        face[1:14:2] *= height / tiled_height
+                        found.append(face)
+
+        if not found:
+            return []
+        kept = cv2.dnn.NMSBoxes(
+            [face[:4].tolist() for face in found], [float(face[14]) for face in found], 0, 0.4
+        )
+        return [found[index] for index in np.asarray(kept, dtype=int).ravel()]
+
+    def inspect(self, photo: bytes) -> tuple[np.ndarray, list[Face]]:
+        image = decode_photo(photo)
+        height, width = image.shape[:2]
+        digest = hashlib.sha256(photo).hexdigest()
+        faces = []
+        with self.lock:
+            for detection in self._candidates(image):
+                x, y, w, h = map(float, detection[:4])
+                left, top = max(0, round(x)), max(0, round(y))
+                right, bottom = min(width, round(x + w)), min(height, round(y + h))
+                if right <= left or bottom <= top:
+                    continue
+                box = (left, top, right - left, bottom - top)
+                face_id = hashlib.sha256(f"{digest}:{box}".encode()).hexdigest()[:20]
+                issue, feature = self._inspect_face(image, detection, box)
+                faces.append(Face(face_id, box, feature, issue))
+        return image, sorted(faces, key=lambda face: (face.box[1], face.box[0]))
+
+    def _inspect_face(
+        self, image: np.ndarray, detection: np.ndarray, box: tuple[int, int, int, int]
+    ) -> tuple[str | None, np.ndarray | None]:
+        left, top, width, height = box
+        if min(width, height) < MIN_QUERY_FACE_SIDE:
+            return "too_small", None
+        points = detection[4:14].reshape(5, 2)
+        if not np.isfinite(points).all() or max(np.ptp(points, axis=0)) < 3:
+            return "poor_landmarks", None
+        pad = max(width, height) // 2
+        x0, y0 = max(0, left - pad), max(0, top - pad)
+        crop = image[y0:top + height + pad, x0:left + width + pad]
+        face = detection.copy()
+        face[0] -= x0
+        face[1] -= y0
+        face[4:14:2] -= x0
+        face[5:14:2] -= y0
+        try:
+            return None, self._feature(crop, face)
+        except (cv2.error, PhotoError):
+            return "poor_landmarks", None
 
 
 @lru_cache(maxsize=1)

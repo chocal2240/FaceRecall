@@ -1,6 +1,6 @@
 # FaceRecall 工程架构
 
-Demo1 已实现照片输入、SQLite 人员库、识别和移动端网页。启动与数据目录见 [Demo1 说明](../src/relay/README.md)。
+Demo2 在现有 SQLite 人员库上提供半身照与合照识别、网页逐框标注录入。启动与数据目录见 [网页启动说明](../src/relay/README.md)。
 
 ## 首次演示怎么接
 
@@ -11,7 +11,7 @@ Demo1 已实现照片输入、SQLite 人员库、识别和移动端网页。启�
 | 模块 | 任务和技术选择 | 代码位置 |
 | --- | --- | --- |
 | 录入与人员库 | 手动录入与学院批量导入共用 SQLite 人员库。 | `src/relay/gallery.py`、`src/relay/cli.py` |
-| 本地照片识别 | YuNet 检测，SFace 对齐并提取 128 维特征，Python 按余弦相似度查库。 | `src/relay/recognition.py`、`src/relay/gallery.py` |
+| 本地照片识别 | YuNet 检测并将各脸框映回原图，SFace 逐脸对齐并提取 128 维特征，Python 按余弦相似度查库。 | `src/relay/recognition.py`、`src/relay/gallery.py` |
 | 服务与显示 | FastAPI 和单页 HTML 处理选图、提交和结果展示。 | `src/relay/main.py`、`src/relay/web/` |
 | 眼镜取图与回显 | 用目标乐奇型号的官方示例先验证取一张图、接收固定文本。通过后将图片接入同一识别流程，把姓名回传镜片。 | `src/glasses/`，待联调 |
 

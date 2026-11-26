@@ -20,17 +20,24 @@
         <button type="button" data-mode="enroll" aria-pressed="false">录入熟人</button>
       </nav>
       <form id="photo-form">
-        <div id="name-field" hidden>
-          <label for="person-name">姓名</label>
-          <input id="person-name" name="name" type="text" maxlength="80" autocomplete="off" disabled>
-        </div>
         <label class="picker" for="photo">
-          <input id="photo" name="file" type="file" accept="image/*" required>
-          <img id="preview" alt="所选照片预览" hidden>
+          <input id="photo" name="file" type="file" accept="image/*">
           <span id="picker-label">从相册选照片</span>
-          <small>请选一张清晰的单人照片</small>
+          <small>支持半身照和多人合照</small>
         </label>
-        <button type="submit" id="submit">开始识别</button>
+        <div id="stage" hidden>
+          <div id="photo-area">
+            <img id="preview" alt="带人脸框的照片">
+            <svg id="face-outlines" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <div id="face-boxes"></div>
+            <div id="face-badges"></div>
+          </div>
+          <div id="photo-label-rail" aria-label="照片边缘标签" hidden></div>
+        </div>
+        <p id="enroll-hint" hidden>点选照片中的框，在下方填写姓名和职位。姓名留空的框将跳过。</p>
+        <ol id="face-list" aria-label="照片中的人脸" hidden></ol>
+        <button type="button" id="retry" hidden>重试检测</button>
+        <button type="submit" id="submit" hidden>保存录入信息</button>
       </form>
       <p id="result" role="status" aria-live="polite" hidden></p>
     </section>
