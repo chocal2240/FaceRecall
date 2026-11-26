@@ -1,3 +1,6 @@
-# Python dependencies for the local relay service.
+# Python dependencies for Demo1.
 fastapi==0.165.0
 uvicorn==0.54.0
+numpy==2.4.3
+opencv-python-headless==5.0.0.93
+python-multipart==0.0.22

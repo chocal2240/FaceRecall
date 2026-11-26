@@ -1,0 +1,118 @@
+:root {
+  font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: #19291f;
+  background: #f4f6f0;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+button, input { font: inherit; }
+
+main {
+  width: min(100% - 32px, 520px);
+  margin: clamp(32px, 9vh, 96px) auto;
+}
+
+.brand {
+  margin: 0 0 10px;
+  color: #3c6553;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+
+h1 {
+  margin: 0 0 26px;
+  font-size: clamp(34px, 8vw, 49px);
+  line-height: 1.15;
+}
+
+.card {
+  padding: clamp(16px, 5vw, 28px);
+  background: white;
+  border: 1px solid #dbe3d8;
+  border-radius: 22px;
+  box-shadow: 0 14px 32px #1833220a;
+}
+
+nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 18px;
+  border-radius: 12px;
+  background: #edf2ec;
+}
+
+button {
+  min-height: 46px;
+  border: 0;
+  border-radius: 9px;
+  color: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+nav button { background: transparent; }
+nav button[aria-pressed="true"] { background: white; color: #174731; }
+form { display: grid; gap: 14px; }
+#name-field label { display: block; margin-bottom: 6px; }
+
+input[type="text"] {
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 12px;
+  border: 1px solid #bacbbf;
+  border-radius: 9px;
+}
+
+.picker {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 7px;
+  min-height: 154px;
+  padding: 16px;
+  border: 1px dashed #89a495;
+  border-radius: 14px;
+  background: #f8faf6;
+  cursor: pointer;
+}
+
+.picker input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.picker small { color: #4a6153; }
+.picker:focus-within, button:focus-visible, input:focus-visible {
+  outline: 2px solid #2c7352;
+  outline-offset: 3px;
+}
+
+.picker img {
+  max-width: 100%;
+  max-height: 230px;
+  border-radius: 9px;
+  object-fit: contain;
+}
+
+#submit { background: #17533c; color: white; }
+button:disabled { opacity: .55; cursor: wait; }
+
+#result {
+  padding: 16px;
+  margin: 16px 0 0;
+  border-radius: 11px;
+  background: #eaf4eb;
+  color: #174731;
+  overflow-wrap: anywhere;
+}
+
+#result[data-kind="matched"] { font-size: 1.75rem; font-weight: 750; }
+#result[data-kind="error"] { background: #faeee8; color: #782d19; }

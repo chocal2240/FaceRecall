@@ -1,1 +1,1 @@
-"""FaceRecall consent relay service."""
+"""FaceRecall web and recognition service."""

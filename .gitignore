@@ -2,3 +2,6 @@ AGENTS.md
 AgentLog.md
 /.venv/
 __pycache__/
+# 含真实人脸的图片数据集、模型权重与打包产物，禁止入库
+/data/
+/dist/
