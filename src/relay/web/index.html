@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#122c37"><title>FaceRecall · 人脸识别系统</title><link rel="icon" href="/static/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/style.css"><script src="/static/app.js" defer></script></head>
+<body>
+<aside class="sidebar">
+  <a class="brand" href="/"><img src="/static/mark.svg" alt="" width="38" height="38"><span>FaceRecall<small>人脸识别系统</small></span></a>
+  <div class="nav-label">工作空间</div>
+  <nav aria-label="主导航">
+    <button data-page="recognize" class="nav-item active" aria-current="page"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#scan"/></svg> 人脸识别</button>
+    <button data-page="people" class="nav-item"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#users"/></svg> 人员库</button>
+    <button data-page="import" class="nav-item"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#folder"/></svg> 批量导入</button>
+    <button data-page="system" class="nav-item"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#activity"/></svg> 运行状态</button>
+  </nav>
+  <div class="sidebar-foot"><div class="workspace-badge"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#shield"/></svg><div>本地人员库<small>本地处理 · 独立存储</small></div></div><div class="version-line"><span>FaceRecall Demo</span><span>v0.1</span></div></div>
+</aside>
+<main>
+  <header class="topbar"><span>个人工作空间 <span class="separator">/</span> <span id="breadcrumb">人脸识别</span></span><span class="pill" id="connection-status">正在连接</span></header>
+  <div class="content">
+    <div id="global-alert" class="notice error" role="alert" hidden></div>
+    <section id="auth-panel" class="card auth-panel" hidden><h2>连接识别服务</h2><p>输入启动服务时设置的访问口令。</p><form id="auth-form"><label for="access-token">访问口令</label><input id="access-token" type="password" autocomplete="off" required><button class="primary" type="submit">连接服务</button></form></section>
+    <section id="page-recognize" class="page">
+      <div class="page-heading"><div><div class="eyebrow">RECOGNITION WORKSPACE</div><h1>人脸识别工作台</h1><p>上传单人照片，检索人员库并返回身份信息。</p></div><button class="secondary" data-enroll=""><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#plus"/></svg>录入人员</button></div>
+      <div class="stats"><div><span>已录入人员</span><strong id="people-count">—</strong><small>位</small></div><div><span>有效照片</span><strong id="sample-count">—</strong><small>张</small></div><div class="engine-stat"><span>识别服务</span><strong id="engine-state">检查中</strong><small>本地处理</small></div></div>
+      <div class="recognize-grid">
+        <section class="card input-card"><div class="card-heading"><div><h2>上传照片</h2><p class="card-subtitle">选择待识别人员的单人照片</p></div><span class="tag">单张识别</span></div>
+          <form id="recognize-form"><label class="dropzone" id="recognize-drop" for="recognize-file"><span class="upload-symbol" aria-hidden="true"><svg><use href="/static/icons.svg#image"/></svg></span><strong>点击上传，或拖拽照片至此处</strong><span>JPG / PNG / WebP · 单张不超过 10 MB</span><span class="file-choice">选择照片</span><input id="recognize-file" name="file" type="file" accept="image/jpeg,image/png,image/webp"></label>
+            <div class="preview" id="preview-wrap" hidden><img id="recognize-preview" alt="待识别照片预览"><button type="button" class="secondary small" id="change-photo">更换照片</button><span id="photo-name"></span></div>
+            <button class="primary full" id="recognize-submit" type="submit" disabled>开始识别</button><p class="help centered">查询照片仅用于本次匹配，处理后即释放。</p>
+          </form>
+        </section>
+        <section class="card result-card" aria-live="polite" aria-atomic="true"><div class="card-heading"><div><h2>识别结果</h2><p class="card-subtitle">查看匹配到的姓名与人员备注</p></div><span class="tag">本次查询</span></div><div id="result" class="result-content"><div class="scan-illustration" aria-hidden="true"><div class="scan-orbit"></div><svg><use href="/static/icons.svg#scan"/></svg></div><h3>等待识别</h3><p>上传照片后点击「开始识别」<br>匹配到的人员信息将在此显示</p></div><div class="result-foot"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#shield"/></svg>仅检索已录入的人员</div></section>
+      </div>
+      <div class="guidance-grid"><div><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#scan"/></svg><span><strong>清晰的单人照片</strong><small>尽量正面、无遮挡，合照请先裁剪。</small></span></div><div><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#users"/></svg><span><strong>先录入，再识别</strong><small>同一人可补充多张不同角度的照片。</small></span></div></div>
+    </section>
+    <section id="page-people" class="page" hidden>
+      <div class="page-heading"><div><div class="eyebrow">PEOPLE DIRECTORY</div><h1>人员库</h1><p>统一管理人员资料、参考照片与识别特征。</p></div><button class="primary" data-enroll=""><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#plus"/></svg>录入人员</button></div>
+      <div class="toolbar"><label class="search-label" for="people-search">查找人员<input id="people-search" type="search" placeholder="搜索姓名或备注"></label><button class="secondary" id="backup-button">备份人员库</button></div>
+      <div id="people-list" class="people-grid"></div>
+    </section>
+    <section id="page-import" class="page" hidden>
+      <div class="page-heading"><div><div class="eyebrow">BATCH ENROLLMENT</div><h1>批量导入</h1><p>上传人员清单与照片，查看每条记录的处理结果。</p></div></div>
+      <div class="import-grid"><section class="card"><h2>上传导入包</h2><form id="import-form"><label class="dropzone compact" for="import-file"><span class="upload-symbol" aria-hidden="true">⊞</span><strong>选择 ZIP 文件</strong><span id="import-name">最大 32 MB，每次最多 200 条记录</span><input id="import-file" type="file" accept=".zip" required></label><button class="primary full" type="submit">导入并检查</button></form><p class="help">每条记录独立处理；成功项保存，失败项可修正后重试。</p></section>
+      <section class="card"><h2>准备清单与照片</h2><ol class="steps"><li>创建 <code>manifest.csv</code>，使用 UTF-8 编码。</li><li>填写人员编号、姓名和照片相对路径。</li><li>将清单与照片放在 ZIP 根目录下。</li></ol><pre>manifest.csv
+photos/
+  person-001.jpg
+  person-002.jpg</pre><p class="help">同一人多张照片使用相同人员编号。重复照片会跳过，同编号不同姓名会提示核对。</p><button class="secondary" id="template-button">下载清单模板</button></section></div>
+      <section class="card import-report" id="import-report" hidden aria-live="polite"><div class="card-heading"><h2>导入结果</h2><button class="secondary small" id="report-button">下载结果</button></div><p id="import-summary"></p><div class="table-scroll"><table><thead><tr><th>行号</th><th>姓名</th><th>结果</th><th>说明</th></tr></thead><tbody id="import-results"></tbody></table></div></section>
+    </section>
+    <section id="page-system" class="page" hidden>
+      <div class="page-heading"><div><div class="eyebrow">SYSTEM OVERVIEW</div><h1>运行状态</h1><p>查看识别引擎、人员库与设备接入状态。</p></div><button class="secondary" id="refresh-button">刷新状态</button></div>
+      <section class="card"><h2>服务信息</h2><dl id="system-details" class="details"></dl></section>
+      <div class="notice">当前使用预训练模型与初始匹配阈值。真实人员数据到位后，需要校准阈值并评估误认、漏认及响应时间。</div>
+      <section class="card"><h2>眼镜接入</h2><p>照片上传与结果返回接口已经独立。型号确定后，将设备取图和镜片回显接入同一识别流程。</p><span class="tag">等待设备联调</span></section>
+      <button class="secondary signout" id="disconnect-button">清除本页访问口令</button>
+    </section>
+    <footer>FaceRecall <span>人脸识别 · 本地 Demo</span></footer>
+  </div>
+</main>
+<dialog id="enroll-dialog" aria-labelledby="enroll-title"><form id="enroll-form"><div class="card-heading"><h2 id="enroll-title">录入人员</h2><button type="button" class="icon-button" data-close="enroll-dialog" aria-label="关闭录入窗口">×</button></div><input type="hidden" name="person_id" id="enroll-id"><label for="enroll-name">姓名</label><input id="enroll-name" name="name" maxlength="80" required placeholder="填写人员姓名"><label for="enroll-notes">备注 <span class="quiet">选填</span></label><textarea id="enroll-notes" name="notes" maxlength="500" rows="3" placeholder="例如：所属机构、职务或研究方向"></textarea><label for="enroll-file">照片</label><input id="enroll-file" name="file" type="file" accept="image/jpeg,image/png,image/webp" required><p class="help">选择一张获准用于建库的单人照片。保存人脸特征与裁剪预览，原始上传照片处理后释放。</p><p id="enroll-error" class="inline-error" role="alert"></p><button class="primary full" type="submit">保存到人员库</button></form></dialog>
+<dialog id="edit-dialog" aria-labelledby="edit-title"><div class="card-heading"><h2 id="edit-title">管理人员</h2><button type="button" class="icon-button" data-close="edit-dialog" aria-label="关闭管理窗口">×</button></div><form id="edit-form"><input type="hidden" id="edit-id"><label for="edit-name">姓名</label><input id="edit-name" maxlength="80" required><label for="edit-notes">备注</label><textarea id="edit-notes" maxlength="500" rows="3"></textarea><button class="primary full" type="submit">保存修改</button></form><h3>已录入照片</h3><div id="sample-list" class="sample-list"></div><p id="edit-error" class="inline-error" role="alert"></p><button class="danger full" id="delete-person">删除人员及全部照片</button></dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>

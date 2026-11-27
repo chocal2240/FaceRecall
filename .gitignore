@@ -2,3 +2,17 @@ AGENTS.md
 AgentLog.md
 /.venv/
 __pycache__/
+/.work/
+/.local/
+/.pytest_cache/
+/.ruff_cache/
+*.py[cod]
+*.sqlite3*
+*.db
+*.pt
+*.onnx
+.env
+.env.*
+!.env.example
+/models/
+/data/

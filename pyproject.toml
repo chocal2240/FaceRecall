@@ -1,0 +1,10 @@
+[project]
+name = "facerecall"
+version = "0.1.0"
+description = "Local face recall demo with EdgeFace-XS"
+requires-python = ">=3.11,<3.14"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+markers = ["model: requires downloaded real model weights"]
