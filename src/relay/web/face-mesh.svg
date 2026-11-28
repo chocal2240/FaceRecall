@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220" fill="none">
+<defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#a9cdff"/><stop offset="1" stop-color="#618ff9"/></linearGradient><pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" stroke="#81a4ec" stroke-opacity=".12"/></pattern></defs>
+<rect width="220" height="220" fill="url(#grid)"/>
+<g stroke="url(#g)" stroke-width="1.1"><path d="M75 43Q110 27 145 43L166 72 170 116 152 160 126 184 94 184 68 160 50 116 54 72Z"/><path d="M75 43L78 87 54 72 90 111 50 116 87 145 68 160 110 165 94 184M145 43L142 87 166 72 130 111 170 116 133 145 152 160 110 165 126 184M75 43L110 63 145 43M78 87L110 63 142 87M78 87L90 111 110 124 130 111 142 87M110 63V124M90 111L87 145 110 165 133 145 130 111M87 145L110 137 133 145M54 72L75 43M78 87H142M87 145H133" stroke-opacity=".6"/><path d="M36 67V34H68M152 34H184V67M36 153V186H68M152 186H184V153" stroke-width="2"/></g>
+<g fill="#bcd8ff"><circle cx="78" cy="87" r="3"/><circle cx="142" cy="87" r="3"/><circle cx="110" cy="124" r="3"/><circle cx="87" cy="145" r="3"/><circle cx="133" cy="145" r="3"/></g>
+</svg>

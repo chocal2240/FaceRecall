@@ -46,6 +46,32 @@ def alignment_matrix(points):
     return np.column_stack([affine, target_mean - affine @ source_mean]).astype(np.float32)
 
 
+def decode_image(content, settings):
+    """Validate and decode an upload for recognition or read-only experiments."""
+    if not content:
+        raise DomainError("empty_image", "请选择一张照片。")
+    if len(content) > settings.max_image_bytes:
+        raise DomainError("image_too_large", "照片大小上限为 10 MB。", 413)
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(BytesIO(content)) as image:
+                if image.format not in {"JPEG", "PNG", "WEBP"}:
+                    raise DomainError("unsupported_image", "请选择 JPEG、PNG 或 WebP 照片。")
+                if image.width * image.height > settings.max_pixels:
+                    raise DomainError("image_too_large", "照片像素过大，请缩小后重试。", 413)
+                if min(image.width, image.height) < 32:
+                    raise DomainError("image_too_small", "照片尺寸过小，请选择更清晰的图片。")
+                if getattr(image, "n_frames", 1) != 1:
+                    raise DomainError("animated_image", "请选择静态照片。")
+                rgb = ImageOps.exif_transpose(image).convert("RGB")
+                rgb.thumbnail((1600, 1600))
+                frame = cv2.cvtColor(np.asarray(rgb), cv2.COLOR_RGB2BGR)
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
+        raise DomainError("invalid_image", "照片无法读取，请重新选择有效图片。") from exc
+    return frame
+
+
 class FaceEngine:
     def __init__(self, settings: Settings):
         self.settings = settings
@@ -91,27 +117,7 @@ class FaceEngine:
     def extract(self, content: bytes) -> FaceSample:
         if not self.ready:
             raise DomainError("model_not_ready", self.reason, 503)
-        if not content:
-            raise DomainError("empty_image", "请选择一张照片。")
-        if len(content) > self.settings.max_image_bytes:
-            raise DomainError("image_too_large", "照片大小上限为 10 MB。", 413)
-        try:
-            with warnings.catch_warnings():
-                warnings.simplefilter("error", Image.DecompressionBombWarning)
-                with Image.open(BytesIO(content)) as image:
-                    if image.format not in {"JPEG", "PNG", "WEBP"}:
-                        raise DomainError("unsupported_image", "请选择 JPEG、PNG 或 WebP 照片。")
-                    if image.width * image.height > self.settings.max_pixels:
-                        raise DomainError("image_too_large", "照片像素过大，请缩小后重试。", 413)
-                    if min(image.width, image.height) < 32:
-                        raise DomainError("image_too_small", "照片尺寸过小，请选择更清晰的图片。")
-                    if getattr(image, "n_frames", 1) != 1:
-                        raise DomainError("animated_image", "请选择静态照片。")
-                    rgb = ImageOps.exif_transpose(image).convert("RGB")
-                    rgb.thumbnail((1600, 1600))
-                    frame = cv2.cvtColor(np.asarray(rgb), cv2.COLOR_RGB2BGR)
-        except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
-            raise DomainError("invalid_image", "照片无法读取，请重新选择有效图片。") from exc
+        frame = decode_image(content, self.settings)
         with self.lock:
             self.detector.setInputSize((frame.shape[1], frame.shape[0]))
             _, faces = self.detector.detect(frame)
@@ -119,24 +125,58 @@ class FaceEngine:
                 raise DomainError("no_face", "照片中没有检测到清晰人脸，请换一张照片。")
             if len(faces) != 1:
                 raise DomainError("multiple_faces", "照片中有多张人脸，请裁剪为一人后重试。")
-            face = faces[0]
-            if min(face[2:4]) < self.settings.min_face_size:
-                raise DomainError("face_too_small", "人脸距离较远，请使用更近、更清晰的照片。")
-            aligned = cv2.warpAffine(frame, alignment_matrix(face[4:14].reshape(5, 2)), (112, 112))
-            blur = float(cv2.Laplacian(cv2.cvtColor(aligned, cv2.COLOR_BGR2GRAY), cv2.CV_64F).var())
-            if blur < 12:
-                raise DomainError("blurred_face", "人脸较模糊，请换一张清晰照片。")
-            import torch
-            pixels = cv2.cvtColor(aligned, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
-            tensor = torch.from_numpy(((pixels - 0.5) / 0.5).transpose(2, 0, 1).copy()).unsqueeze(0)
-            with torch.inference_mode():
-                vector = self.model(tensor.to(self.settings.device)).cpu().numpy()[0].astype(np.float32)
-            norm = float(np.linalg.norm(vector))
-            if not np.isfinite(vector).all() or norm < 1e-8:
-                raise DomainError("invalid_embedding", "特征提取失败，请换一张照片。", 503)
-            vector /= norm
-            success, jpeg = cv2.imencode(".jpg", aligned, [cv2.IMWRITE_JPEG_QUALITY, 90])
-            if not success:
-                raise DomainError("invalid_image", "人脸预览生成失败。")
-            return FaceSample(vector, jpeg.tobytes(), hashlib.sha256(content).hexdigest(),
-                              {"detection_score": round(float(face[-1]), 4), "sharpness": round(blur, 2)})
+            return self._sample(frame, faces[0], hashlib.sha256(content).hexdigest())
+
+    def extract_photo(self, content: bytes):
+        """Return each face independently, with EXIF-oriented normalized coordinates."""
+        if not self.ready:
+            raise DomainError("model_not_ready", self.reason, 503)
+        frame = decode_image(content, self.settings)
+        height, width = frame.shape[:2]
+        image_hash = hashlib.sha256(content).hexdigest()
+        observations = []
+        with self.lock:
+            self.detector.setInputSize((width, height))
+            _, faces = self.detector.detect(frame)
+            if faces is None:
+                return observations
+            if len(faces) > 32:
+                raise DomainError("too_many_faces", "单次支持最多 32 人，请分区域上传照片。")
+            for face in sorted(faces, key=lambda item: (float(item[0]), float(item[1]))):
+                x, y, w, h = map(float, face[:4])
+                left, top = max(0, x) / width, max(0, y) / height
+                right, bottom = min(width, x + w) / width, min(height, y + h) / height
+                if right <= left or bottom <= top:
+                    continue
+                observation = {"bounds": [left, top, right - left, bottom - top]}
+                try:
+                    observation["sample"] = self._sample(frame, face, image_hash)
+                except DomainError as exc:
+                    if exc.code not in {"face_too_small", "blurred_face", "bad_landmarks"}:
+                        raise
+                    observation.update(sample=None, issue=exc.code, message=exc.message)
+                observations.append(observation)
+        return observations
+
+    def _sample(self, frame, face, image_hash):
+        # Called under the engine lock by both enrollment and photo recognition.
+        if min(face[2:4]) < self.settings.min_face_size:
+            raise DomainError("face_too_small", "人脸距离较远，请使用更近、更清晰的照片。")
+        aligned = cv2.warpAffine(frame, alignment_matrix(face[4:14].reshape(5, 2)), (112, 112))
+        blur = float(cv2.Laplacian(cv2.cvtColor(aligned, cv2.COLOR_BGR2GRAY), cv2.CV_64F).var())
+        if blur < 12:
+            raise DomainError("blurred_face", "人脸较模糊，请换一张清晰照片。")
+        import torch
+        pixels = cv2.cvtColor(aligned, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
+        tensor = torch.from_numpy(((pixels - 0.5) / 0.5).transpose(2, 0, 1).copy()).unsqueeze(0)
+        with torch.inference_mode():
+            vector = self.model(tensor.to(self.settings.device)).cpu().numpy()[0].astype(np.float32)
+        norm = float(np.linalg.norm(vector))
+        if not np.isfinite(vector).all() or norm < 1e-8:
+            raise DomainError("invalid_embedding", "特征提取失败，请换一张照片。", 503)
+        vector /= norm
+        success, jpeg = cv2.imencode(".jpg", aligned, [cv2.IMWRITE_JPEG_QUALITY, 90])
+        if not success:
+            raise DomainError("invalid_image", "人脸预览生成失败。")
+        return FaceSample(vector, jpeg.tobytes(), image_hash,
+                          {"detection_score": round(float(face[-1]), 4), "sharpness": round(blur, 2)})

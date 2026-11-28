@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#122c37"><title>FaceRecall · 人脸识别系统</title><link rel="icon" href="/static/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/style.css"><script src="/static/app.js" defer></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#122c37"><title>FaceRecall · 人脸识别系统</title><link rel="icon" href="/static/mark.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/studio.css"><script src="/static/face-labels.js" defer></script><script src="/static/app.js" defer></script><script src="/static/studio.js" defer></script></head>
 <body>
 <aside class="sidebar">
   <a class="brand" href="/"><img src="/static/mark.svg" alt="" width="38" height="38"><span>FaceRecall<small>人脸识别系统</small></span></a>
@@ -10,35 +10,42 @@
     <button data-page="people" class="nav-item"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#users"/></svg> 人员库</button>
     <button data-page="import" class="nav-item"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#folder"/></svg> 批量导入</button>
     <button data-page="system" class="nav-item"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#activity"/></svg> 运行状态</button>
+    <button data-page="experiment" class="nav-item"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#scan"/></svg> 模型实验</button>
   </nav>
-  <div class="sidebar-foot"><div class="workspace-badge"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#shield"/></svg><div>本地人员库<small>本地处理 · 独立存储</small></div></div><div class="version-line"><span>FaceRecall Demo</span><span>v0.1</span></div></div>
+  <div class="sidebar-foot"><div class="workspace-badge"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#shield"/></svg><div>本地人员库<small>本地处理 · 独立存储</small></div></div><div class="version-line"><span>FaceRecall Studio</span><span>Preview</span></div></div>
 </aside>
 <main>
-  <header class="topbar"><span>个人工作空间 <span class="separator">/</span> <span id="breadcrumb">人脸识别</span></span><span class="pill" id="connection-status">正在连接</span></header>
+  <header class="topbar"><span>识别控制台 <span class="separator">/</span> <span id="breadcrumb">人脸识别</span></span><span class="pill" id="connection-status">正在连接</span></header>
   <div class="content">
     <div id="global-alert" class="notice error" role="alert" hidden></div>
     <section id="auth-panel" class="card auth-panel" hidden><h2>连接识别服务</h2><p>输入启动服务时设置的访问口令。</p><form id="auth-form"><label for="access-token">访问口令</label><input id="access-token" type="password" autocomplete="off" required><button class="primary" type="submit">连接服务</button></form></section>
     <section id="page-recognize" class="page">
-      <div class="page-heading"><div><div class="eyebrow">RECOGNITION WORKSPACE</div><h1>人脸识别工作台</h1><p>上传单人照片，检索人员库并返回身份信息。</p></div><button class="secondary" data-enroll=""><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#plus"/></svg>录入人员</button></div>
+      <div class="page-heading hero spotlight"><img class="hero-art" src="/static/face-mesh.svg" alt=""><div><h1>人脸识别工作台</h1><p>上传照片，检索人员档案并核对匹配结果。</p></div><button class="secondary" data-enroll=""><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#plus"/></svg>录入人员</button></div>
       <div class="stats"><div><span>已录入人员</span><strong id="people-count">—</strong><small>位</small></div><div><span>有效照片</span><strong id="sample-count">—</strong><small>张</small></div><div class="engine-stat"><span>识别服务</span><strong id="engine-state">检查中</strong><small>本地处理</small></div></div>
       <div class="recognize-grid">
-        <section class="card input-card"><div class="card-heading"><div><h2>上传照片</h2><p class="card-subtitle">选择待识别人员的单人照片</p></div><span class="tag">单张识别</span></div>
+        <section class="card input-card spotlight"><div class="card-heading"><div><h2>上传照片</h2><p class="card-subtitle">支持单人人像与多人合照</p></div><span class="tag">照片识别</span></div>
           <form id="recognize-form"><label class="dropzone" id="recognize-drop" for="recognize-file"><span class="upload-symbol" aria-hidden="true"><svg><use href="/static/icons.svg#image"/></svg></span><strong>点击上传，或拖拽照片至此处</strong><span>JPG / PNG / WebP · 单张不超过 10 MB</span><span class="file-choice">选择照片</span><input id="recognize-file" name="file" type="file" accept="image/jpeg,image/png,image/webp"></label>
-            <div class="preview" id="preview-wrap" hidden><img id="recognize-preview" alt="待识别照片预览"><button type="button" class="secondary small" id="change-photo">更换照片</button><span id="photo-name"></span></div>
-            <button class="primary full" id="recognize-submit" type="submit" disabled>开始识别</button><p class="help centered">查询照片仅用于本次匹配，处理后即释放。</p>
+            <div class="preview" id="preview-wrap" hidden>
+              <div class="photo-toolbar"><span id="photo-name"></span><div class="preview-actions"><button type="button" class="secondary small" id="change-photo">更换照片</button><button type="button" class="secondary small" id="clear-photo">清除</button></div></div>
+              <div class="photo-stage" id="photo-stage"><img id="recognize-preview" alt="待识别照片预览"><svg class="face-label-lines" aria-hidden="true"></svg><div class="face-label-layer" role="group" aria-label="照片中的人员标签"></div></div>
+              <div id="face-label-overflow" class="face-label-overflow" role="group" aria-label="照片中的人员，紧凑视图" hidden></div>
+            </div>
+            <p id="photo-result-summary" class="photo-result-summary" role="status" hidden></p>
+            <p id="photo-meta" class="photo-meta" hidden></p><button class="primary full" id="recognize-submit" type="submit" disabled>开始识别</button><p class="help centered">查询照片仅用于本次匹配，处理后即释放。</p>
           </form>
         </section>
-        <section class="card result-card" aria-live="polite" aria-atomic="true"><div class="card-heading"><div><h2>识别结果</h2><p class="card-subtitle">查看匹配到的姓名与人员备注</p></div><span class="tag">本次查询</span></div><div id="result" class="result-content"><div class="scan-illustration" aria-hidden="true"><div class="scan-orbit"></div><svg><use href="/static/icons.svg#scan"/></svg></div><h3>等待识别</h3><p>上传照片后点击「开始识别」<br>匹配到的人员信息将在此显示</p></div><div class="result-foot"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#shield"/></svg>仅检索已录入的人员</div></section>
+        <section class="card result-card spotlight" aria-live="polite" aria-atomic="true"><div class="card-heading"><div><h2>识别结果</h2><p class="card-subtitle">点击人物标签，查看对应匹配详情</p></div><span class="tag">本次查询</span></div><div id="face-navigation" class="face-navigation" role="group" aria-label="切换人物匹配结果" hidden></div><div id="result" class="result-content" tabindex="-1"><div class="scan-illustration" aria-hidden="true"><div class="scan-orbit"></div><svg><use href="/static/icons.svg#scan"/></svg></div><h3>等待识别</h3><p>上传照片后点击「开始识别」<br>匹配到的人员信息将在此显示</p></div><div class="result-foot"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#shield"/></svg>仅检索已录入的人员</div></section>
       </div>
-      <div class="guidance-grid"><div><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#scan"/></svg><span><strong>清晰的单人照片</strong><small>尽量正面、无遮挡，合照请先裁剪。</small></span></div><div><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#users"/></svg><span><strong>先录入，再识别</strong><small>同一人可补充多张不同角度的照片。</small></span></div></div>
+      <div class="workflow" aria-label="识别处理阶段"><span id="step-photo" class="active"><i></i>准备照片</span><b></b><span id="step-match"><i></i>提取与匹配</span><b></b><span id="step-result"><i></i>查看结果</span></div>
+      <div class="guidance-grid"><div><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#scan"/></svg><span><strong>自然呈现，侧边标注</strong><small>姓名显示在面部之外，点击标签核对匹配结果。</small></span></div><div><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#users"/></svg><span><strong>先录入，再识别</strong><small>同一人可补充多张不同角度的照片。</small></span></div></div>
     </section>
     <section id="page-people" class="page" hidden>
-      <div class="page-heading"><div><div class="eyebrow">PEOPLE DIRECTORY</div><h1>人员库</h1><p>统一管理人员资料、参考照片与识别特征。</p></div><button class="primary" data-enroll=""><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#plus"/></svg>录入人员</button></div>
+      <div class="page-heading"><div><h1>人员库</h1><p>统一管理人员资料、参考照片与识别特征。</p></div><button class="primary" data-enroll=""><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#plus"/></svg>录入人员</button></div>
       <div class="toolbar"><label class="search-label" for="people-search">查找人员<input id="people-search" type="search" placeholder="搜索姓名或备注"></label><button class="secondary" id="backup-button">备份人员库</button></div>
-      <div id="people-list" class="people-grid"></div>
+      <div class="directory-controls"><p id="people-summary" role="status">正在读取人员资料</p><div class="view-toggle" role="group" aria-label="人员显示方式"><button type="button" data-view="cards" aria-pressed="true">卡片</button><button type="button" data-view="list" aria-pressed="false">列表</button></div></div><div id="people-list" class="people-grid"></div>
     </section>
     <section id="page-import" class="page" hidden>
-      <div class="page-heading"><div><div class="eyebrow">BATCH ENROLLMENT</div><h1>批量导入</h1><p>上传人员清单与照片，查看每条记录的处理结果。</p></div></div>
+      <div class="page-heading"><div><h1>批量导入</h1><p>上传人员清单与照片，查看每条记录的处理结果。</p></div></div>
       <div class="import-grid"><section class="card"><h2>上传导入包</h2><form id="import-form"><label class="dropzone compact" for="import-file"><span class="upload-symbol" aria-hidden="true">⊞</span><strong>选择 ZIP 文件</strong><span id="import-name">最大 32 MB，每次最多 200 条记录</span><input id="import-file" type="file" accept=".zip" required></label><button class="primary full" type="submit">导入并检查</button></form><p class="help">每条记录独立处理；成功项保存，失败项可修正后重试。</p></section>
       <section class="card"><h2>准备清单与照片</h2><ol class="steps"><li>创建 <code>manifest.csv</code>，使用 UTF-8 编码。</li><li>填写人员编号、姓名和照片相对路径。</li><li>将清单与照片放在 ZIP 根目录下。</li></ol><pre>manifest.csv
 photos/
@@ -47,11 +54,19 @@ photos/
       <section class="card import-report" id="import-report" hidden aria-live="polite"><div class="card-heading"><h2>导入结果</h2><button class="secondary small" id="report-button">下载结果</button></div><p id="import-summary"></p><div class="table-scroll"><table><thead><tr><th>行号</th><th>姓名</th><th>结果</th><th>说明</th></tr></thead><tbody id="import-results"></tbody></table></div></section>
     </section>
     <section id="page-system" class="page" hidden>
-      <div class="page-heading"><div><div class="eyebrow">SYSTEM OVERVIEW</div><h1>运行状态</h1><p>查看识别引擎、人员库与设备接入状态。</p></div><button class="secondary" id="refresh-button">刷新状态</button></div>
+      <div class="page-heading"><div><h1>运行状态</h1><p>查看识别引擎、人员库与设备接入状态。</p></div><button class="secondary" id="refresh-button">刷新状态</button></div>
       <section class="card"><h2>服务信息</h2><dl id="system-details" class="details"></dl></section>
       <div class="notice">当前使用预训练模型与初始匹配阈值。真实人员数据到位后，需要校准阈值并评估误认、漏认及响应时间。</div>
       <section class="card"><h2>眼镜接入</h2><p>照片上传与结果返回接口已经独立。型号确定后，将设备取图和镜片回显接入同一识别流程。</p><span class="tag">等待设备联调</span></section>
       <button class="secondary signout" id="disconnect-button">清除本页访问口令</button>
+    </section>
+    <section id="page-experiment" class="page" hidden>
+      <div class="page-heading"><div><h1>定位与分割对照</h1><p>用同一张照片，观察两种人脸定位方式的输出与耗时。</p></div><span class="tag">实验功能</span></div>
+      <section class="card spotlight"><div class="experiment-intro"><div><h2>分割能否支撑人脸对齐？</h2><p>左侧为 YuNet 人脸框与五点定位，右侧为 BiSeNet 面部区域分割。分割结果独立从整图计算，并尝试从眼、鼻、嘴区域估计对齐点。</p></div></div>
+      <form id="experiment-form" class="experiment-form"><label for="experiment-file">选择对照照片<input id="experiment-file" type="file" accept="image/jpeg,image/png,image/webp" required></label><button class="primary" type="submit">运行对照</button></form>
+      <p class="help">JPG / PNG / WebP · 最大 10 MB。此实验仅展示分析结果，不写入人员库。</p><p id="experiment-error" class="inline-error" role="alert"></p></section>
+      <div id="experiment-output" hidden aria-live="polite"><div class="comparison"><figure class="card"><figcaption>人脸检测 <span id="detection-time" class="tag"></span></figcaption><img id="detection-image" alt="YuNet 人脸框与关键点"><p id="detection-summary"></p></figure><figure class="card"><figcaption>面部语义分割 <span id="segmentation-time" class="tag"></span></figcaption><img id="segmentation-image" alt="BiSeNet 面部区域及估计点"><p id="segmentation-summary"></p></figure></div><section class="card comparison-notes"><h2>本次观察</h2><ul id="experiment-notes"></ul></section></div>
+      <p class="lab-hint">分割颜色：蓝色为皮肤，绿色为眼部，橙色为鼻部，紫色为口部。区域估计点与检测关键点的定义存在差异；下方特征相似度用于诊断对齐变化。</p>
     </section>
     <footer>FaceRecall <span>人脸识别 · 本地 Demo</span></footer>
   </div>

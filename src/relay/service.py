@@ -22,6 +22,27 @@ class FaceService:
         started = time.perf_counter()
         sample = self.engine.extract(content)
         gallery = self.database.gallery(self.engine.model_id)
+        base = self._match(sample, gallery)
+        base["elapsed_ms"] = round((time.perf_counter() - started) * 1000, 1)
+        return base
+
+    def recognize_photo(self, content):
+        started = time.perf_counter()
+        observations = self.engine.extract_photo(content)
+        gallery = self.database.gallery(self.engine.model_id)
+        faces = []
+        for index, observation in enumerate(observations):
+            sample = observation["sample"]
+            matched = self._match(sample, gallery) if sample is not None else {
+                "status": "quality_issue", "person": None, "score": None,
+                "message": observation["message"], "issue": observation["issue"],
+                "threshold": self.settings.threshold, "calibrated": False,
+            }
+            faces.append({**matched, "id": f"face-{index + 1}", "bounds": observation["bounds"]})
+        return {"status": "complete", "faces": faces, "face_count": len(faces),
+                "elapsed_ms": round((time.perf_counter() - started) * 1000, 1)}
+
+    def _match(self, sample, gallery):
         base = {"person": None, "score": None, "model_id": self.engine.model_id,
                 "threshold": self.settings.threshold, "margin": self.settings.margin,
                 "calibrated": False, "quality": sample.quality}
@@ -46,7 +67,6 @@ class FaceService:
                 base.update(status="ambiguous", message="匹配结果接近，请换一张更清晰的照片。")
             else:
                 base.update(status="matched", person=person, message="身份匹配成功")
-        base["elapsed_ms"] = round((time.perf_counter() - started) * 1000, 1)
         return base
 
     def import_zip(self, content):

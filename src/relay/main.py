@@ -17,6 +17,7 @@ from .config import Settings, DomainError
 from .database import Database
 from .engine import FaceEngine
 from .service import FaceService
+from .segmentation import SegmentationExperiment
 
 LOG = logging.getLogger("facerecall")
 WEB = Path(__file__).parent / "web"
@@ -117,6 +118,11 @@ def create_app(settings=None, engine=None):
         return data
 
     secured = [Depends(authorize)]
+    experiment = SegmentationExperiment(settings, engine)
+
+    @app.post("/api/experiments/segmentation", dependencies=secured)
+    async def segmentation_comparison(file: UploadFile = File(...)):
+        return await run_in_threadpool(experiment.compare, await image_bytes(file))
 
     @app.get("/healthz")
     def health_check():
@@ -170,6 +176,10 @@ def create_app(settings=None, engine=None):
     @app.post("/api/recognize", dependencies=secured)
     async def recognize(file: UploadFile = File(...), svc=Depends(service)):
         return await run_in_threadpool(svc.recognize, await image_bytes(file))
+
+    @app.post("/api/recognize/photo", dependencies=secured)
+    async def recognize_photo(file: UploadFile = File(...), svc=Depends(service)):
+        return await run_in_threadpool(svc.recognize_photo, await image_bytes(file))
 
     @app.post("/api/import", dependencies=secured)
     async def bulk_import(file: UploadFile = File(...), svc=Depends(service)):

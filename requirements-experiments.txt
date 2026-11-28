@@ -1,0 +1,2 @@
+# Optional, for the read-only segmentation comparison. Install after requirements.txt.
+onnxruntime==1.23.2

@@ -1,8 +1,10 @@
 'use strict';
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
-const state = { people: [], status: null, selected: null, previewURL: null, report: null, thumbnails: [], render: 0, busy: false };
-const titles = { recognize: '人脸识别', people: '人员库', import: '批量导入', system: '运行状态' };
+const state = { people: [], status: null, selected: null, previewURL: null, report: null, thumbnails: [], resultThumbnails: [], peopleView: 'cards', render: 0, busy: false };
+const photoLabels = new FaceLabels.View($('#photo-stage'), $('#recognize-preview'), showFace);
+let photoResult = null;
+const titles = { recognize: '人脸识别', people: '人员库', import: '批量导入', system: '运行状态', experiment: '模型实验' };
 let token = sessionStorage.getItem('facerecall-token') || '';
 let toastTimer;
 function element(tag, text, className) { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; if (className) node.className = className; return node; }
@@ -29,11 +31,11 @@ async function api(path, options = {}, binary = false) {
   } finally { clearTimeout(timeout); }
 }
 async function buttonTask(button, task, errorTarget = null) {
-  const text = button.textContent;
+  const originalContent = [...button.childNodes].map(node => node.cloneNode(true));
   button.disabled = true; button.textContent = '正在处理…';
   if (errorTarget) errorTarget.textContent = '';
   try { await task(); } catch (error) { if (errorTarget) errorTarget.textContent = error.message; else toast(error.message); }
-  finally { button.disabled = false; button.textContent = text; }
+  finally { button.disabled = false; button.replaceChildren(...originalContent); }
 }
 function page(name) {
   if (!titles[name]) name = 'recognize';
@@ -41,6 +43,7 @@ function page(name) {
   $$('.nav-item').forEach(node => { const active = node.dataset.page === name; node.classList.toggle('active', active); if (active) node.setAttribute('aria-current', 'page'); else node.removeAttribute('aria-current'); });
   $('#breadcrumb').textContent = titles[name];
   history.replaceState(null, '', `#${name}`);
+  if (name === 'recognize') photoLabels.render();
   if (name === 'people') renderPeople();
 }
 async function refresh() {
@@ -64,21 +67,97 @@ async function refresh() {
 }
 function result(kind, title, message, detail = '') {
   const target = $('#result'); target.replaceChildren(); target.className = `result-content ${kind}`;
-  if (kind === 'loading') target.append(element('div', undefined, 'spinner'));
-  else target.append(element('div', kind === 'matched' ? '✓' : '◎', 'result-symbol'));
+  state.resultThumbnails.forEach(URL.revokeObjectURL); state.resultThumbnails = [];
+  $('#step-photo').classList.toggle('active', !kind);
+  $('#step-match').classList.toggle('active', kind === 'loading');
+  $('#step-result').classList.toggle('active', !!kind && kind !== 'loading');
+  target.setAttribute('aria-busy', String(kind === 'loading'));
+  if (kind === 'loading') {
+    const loader = element('div', undefined, 'vision-loader'); loader.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 4; i++) loader.append(element('span'));
+    target.append(loader);
+  } else {
+    const symbol = element('div', kind === 'matched' ? '✓' : kind === 'error' ? '!' : '◎', 'result-symbol');
+    symbol.setAttribute('aria-hidden','true'); target.append(symbol);
+  }
   target.append(element('h3', title, kind === 'matched' ? 'person-name' : ''));
   if (message) target.append(element('p', message));
   if (detail) target.append(element('p', detail, 'timing'));
+}
+function resultDetails(data) {
+  if (typeof data.score === 'number') {
+    const details = element('details', undefined, 'match-details');
+    details.append(element('summary', '查看匹配依据'));
+    const values = element('dl');
+    for (const [label, value] of [['特征相似度', data.score.toFixed(3)], ['当前匹配阈值', data.threshold.toFixed(3)], ['处理耗时', `${Math.round(data.elapsed_ms)} ms`]]) {
+      values.append(element('dt', label), element('dd', value));
+    }
+    const meter = element('meter'); meter.min = -1; meter.max = 1; meter.value = data.score;
+    meter.setAttribute('aria-label', `余弦相似度 ${data.score.toFixed(3)}`);
+    details.append(values, meter, element('p', '相似度用于比较人脸特征；当前阈值待实际数据校准。', 'help'));
+    $('#result').append(details);
+  }
+  const action = element('button', data.person ? '查看人员资料' : data.status === 'empty_gallery' ? '录入人员' : '更换照片', 'secondary result-action');
+  action.type = 'button';
+  action.onclick = () => {
+    if (data.person) openEdit(data.person.id).catch(error => toast(error.message));
+    else if (data.status === 'empty_gallery') openEnroll();
+    else $('#recognize-file').click();
+  };
+  $('#result').append(action);
+}
+function clearPhotoResults() {
+  photoResult = null; photoLabels.set([]);
+  $('#face-navigation').replaceChildren(); $('#face-navigation').hidden = true;
+  $('#photo-result-summary').textContent = '点击标签查看对应人员的匹配详情';
+  $('#photo-result-summary').hidden = true;
+}
+function showFace(id, fromLabel = false) {
+  const face = photoResult?.faces.find(item => item.id === id);
+  if (!face) return;
+  const index = photoResult.faces.indexOf(face);
+  const title = face.person?.name || { unknown: '未检索到匹配项', ambiguous: '匹配结果待核验', quality_issue: '图像质量待改善', empty_gallery: '请先录入人员' }[face.status];
+  result(face.status, title, face.person?.notes || face.message);
+  $('#result').prepend(element('span', `人物 ${index + 1} · ${face.person ? '已匹配人员库' : '待核验'}`, 'result-status'));
+  if ($('#recognize-preview').complete && $('#recognize-preview').naturalWidth) {
+    const avatar = element('img', undefined, 'result-avatar'); avatar.alt = `本次照片中的人物 ${index + 1}`;
+    avatar.src = FaceLabels.crop($('#recognize-preview'), face.bounds);
+    $('#result').insertBefore(avatar, $('#result').querySelector('h3')); $('#result').querySelector('.result-symbol')?.remove();
+  }
+  resultDetails({ ...face, elapsed_ms: photoResult.elapsed_ms });
+  photoLabels.select(id);
+  for (const button of $('#face-navigation').children) button.setAttribute('aria-pressed', String(button.dataset.face === id));
+  if (fromLabel) {
+    const details = $('#result .match-details'); if (details) details.open = true;
+    // Keep keyboard and small-screen users at the details they requested.
+    $('#result').focus({ preventScroll: true });
+    if (matchMedia('(max-width: 800px)').matches) $('#result').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'nearest' });
+  }
+}
+function showPhotoResults(data) {
+  photoResult = data; photoLabels.set(data.faces);
+  const nav = $('#face-navigation'); nav.replaceChildren(); nav.hidden = data.faces.length < 2;
+  for (const [index, face] of data.faces.entries()) {
+    const button = element('button', `${index + 1} · ${FaceLabels.caption(face)}`, 'secondary small'); button.type = 'button'; button.dataset.face = face.id;
+    button.setAttribute('aria-controls', 'result'); button.onclick = () => showFace(face.id); nav.append(button);
+  }
+  const matched = data.faces.filter(face => face.status === 'matched').length;
+  $('#photo-result-summary').textContent = data.face_count ? `${data.face_count} 位人物 · ${matched} 位已匹配。点击侧边标签查看详情。` : '照片中未检测到清晰人脸，请选择更清晰的照片。';
+  $('#photo-result-summary').hidden = false;
+  if (data.faces.length) showFace(data.faces[0].id);
+  else result('', '未检测到清晰人脸', '请使用人物更清晰、面部可见的照片。');
 }
 function selectPhoto(file) {
   if (state.busy) return;
   if (!file) return;
   if (file.size > 10 * 1024 * 1024) { toast('照片大小上限为 10 MB。'); return; }
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { toast('请选择 JPG、PNG 或 WebP 照片。'); return; }
+  clearPhotoResults();
   state.selected = file;
   if (state.previewURL) URL.revokeObjectURL(state.previewURL);
   state.previewURL = URL.createObjectURL(file);
   $('#recognize-preview').src = state.previewURL;
+  $('#photo-meta').textContent = `${file.type.replace('image/', '').toUpperCase()} / ${(file.size / 1024).toFixed(0)} KB`; $('#photo-meta').hidden = false;
   $('#preview-wrap').hidden = false; $('#recognize-drop').hidden = true;
   $('#photo-name').textContent = file.name;
   $('#recognize-submit').disabled = !state.status?.ready;
@@ -86,31 +165,31 @@ function selectPhoto(file) {
 }
 $('#recognize-file').addEventListener('change', event => selectPhoto(event.target.files[0]));
 $('#change-photo').addEventListener('click', () => $('#recognize-file').click());
+$('#clear-photo').addEventListener('click', () => {
+  if (state.busy) return;
+  clearPhotoResults();
+  if (state.previewURL) URL.revokeObjectURL(state.previewURL);
+  state.previewURL = null; state.selected = null;
+  $('#recognize-file').value = ''; $('#recognize-preview').removeAttribute('src');
+  $('#preview-wrap').hidden = true; $('#recognize-drop').hidden = false; $('#photo-meta').hidden = true;
+  $('#recognize-submit').disabled = true;
+  result('', '等待识别', '选择一张清晰的人像或合照，开始检索人员库。');
+});
 for (const type of ['dragenter', 'dragover']) $('#recognize-drop').addEventListener(type, event => { event.preventDefault(); $('#recognize-drop').classList.add('dragging'); });
 for (const type of ['dragleave', 'drop']) $('#recognize-drop').addEventListener(type, event => { event.preventDefault(); $('#recognize-drop').classList.remove('dragging'); if (type === 'drop') selectPhoto(event.dataTransfer.files[0]); });
 $('#recognize-form').addEventListener('submit', async event => {
   event.preventDefault(); if (!state.selected || state.busy) return;
-  state.busy = true; $('#change-photo').disabled = true;
+  state.busy = true; $('#change-photo').disabled = true; $('#clear-photo').disabled = true;
   await buttonTask($('#recognize-submit'), async () => {
+    clearPhotoResults();
     result('loading', '正在匹配身份', '照片正在本地服务中处理。');
     try {
       const body = new FormData(); body.set('file', state.selected);
-      const data = await api('/api/recognize', { method: 'POST', body });
-      const label = { unknown: '暂未识别', ambiguous: '需要更清晰的照片', empty_gallery: '请先录入人员' };
-      result(data.status, data.person?.name || label[data.status] || '识别完成', data.person?.notes || data.message, `本次处理 ${Math.round(data.elapsed_ms)} 毫秒`);
-      if (data.person) {
-        $('#result').prepend(element('span', '已匹配人员库', 'result-status'));
-        const person = state.people.find(p => p.id === data.person.id);
-        if (person?.thumbnail_id) {
-          const avatar = element('img', undefined, 'result-avatar'); avatar.alt = `${data.person.name} 的建库照片`;
-          $('#result').insertBefore(avatar, $('#result').querySelector('h3'));
-          $('#result').querySelector('.result-symbol')?.remove();
-          loadThumbnail(person.thumbnail_id, avatar);
-        }
-      }
+      const data = await api('/api/recognize/photo', { method: 'POST', body });
+      showPhotoResults(data);
     } catch (error) { result('error', '本次识别未完成', error.message); }
   });
-  state.busy = false; $('#change-photo').disabled = false;
+  state.busy = false; $('#change-photo').disabled = false; $('#clear-photo').disabled = false;
 });
 function openEnroll(id = '') {
   const person = state.people.find(p => p.id === id);
@@ -135,9 +214,10 @@ async function loadThumbnail(id, image, urls = state.thumbnails) {
 async function renderPeople() {
   const generation = ++state.render;
   state.thumbnails.forEach(URL.revokeObjectURL); state.thumbnails = [];
-  const target = $('#people-list'); target.replaceChildren();
+  const target = $('#people-list'); target.replaceChildren(); target.classList.toggle('list-view', state.peopleView === 'list');
   const query = $('#people-search').value.trim().toLowerCase();
   const people = state.people.filter(p => `${p.name} ${p.notes}`.toLowerCase().includes(query));
+  $('#people-summary').textContent = query ? `找到 ${people.length} 位人员，共 ${state.people.length} 位` : `共 ${people.length} 位人员`;
   if (!people.length) {
     const empty = element('div', undefined, 'empty'); empty.append(element('h2', query ? '没有找到匹配的人员' : '人员库尚未录入资料'), element('p', query ? '请尝试其他姓名或备注关键词。' : '添加姓名与一张清晰照片，建立第一条人员记录。'));
     if (!query) { const button = element('button', '新建人员记录', 'primary'); button.onclick = () => openEnroll(); empty.append(button); }
@@ -159,6 +239,11 @@ async function renderPeople() {
   }
 }
 $('#people-search').addEventListener('input', renderPeople);
+$$('[data-view]').forEach(button => button.addEventListener('click', () => {
+  state.peopleView = button.dataset.view;
+  $$('[data-view]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+  renderPeople();
+}));
 async function openEdit(id) {
   const person = await api(`/api/people/${id}`);
   $('#edit-id').value = id; $('#edit-name').value = person.name; $('#edit-notes').value = person.notes; $('#edit-error').textContent = '';
@@ -204,6 +289,7 @@ function renderSystem() {
 }
 $('#auth-form').addEventListener('submit', async event => { event.preventDefault(); token = $('#access-token').value; sessionStorage.setItem('facerecall-token', token); $('#access-token').value = ''; await refresh(); });
 $('#disconnect-button').addEventListener('click', () => {
+  clearPhotoResults();
   token = ''; sessionStorage.removeItem('facerecall-token'); state.people = []; state.status = null;
   state.thumbnails.forEach(URL.revokeObjectURL); state.thumbnails = [];
   $('#people-list').replaceChildren(); $('#system-details').replaceChildren();
@@ -214,3 +300,22 @@ $('#disconnect-button').addEventListener('click', () => {
 $('#refresh-button').addEventListener('click', event => buttonTask(event.target, refresh));
 $$('[data-page]').forEach(node => node.addEventListener('click', () => page(node.dataset.page)));
 page(location.hash.slice(1)); refresh();
+
+$('#experiment-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  await buttonTask(event.submitter, async () => {
+    const file = $('#experiment-file').files[0];
+    if (!file || file.size > 10 * 1024 * 1024) throw new Error('请选择不超过 10 MB 的照片。');
+    $('#experiment-output').hidden = true;
+    const body = new FormData(); body.set('file', file);
+    const data = await api('/api/experiments/segmentation', { method: 'POST', body });
+    $('#detection-image').src = data.detection.image;
+    $('#segmentation-image').src = data.segmentation.image;
+    $('#detection-time').textContent = `${data.detection.elapsed_ms.toFixed(1)} ms`;
+    $('#segmentation-time').textContent = `${data.segmentation.elapsed_ms.toFixed(1)} ms`;
+    $('#detection-summary').textContent = `检测到 ${data.detection.face_count} 张人脸`;
+    $('#segmentation-summary').textContent = `分割产生 ${data.segmentation.region_count} 个候选面部区域，${data.segmentation.alignment_count} 组可估计点`;
+    $('#experiment-notes').replaceChildren(...data.notes.map(note => element('li', note)));
+    $('#experiment-output').hidden = false;
+  }, $('#experiment-error'));
+});
