@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>相机扫描 · FaceRecall</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/scan/scan.css">
+  <script type="module" src="/assets/scan/scan.mjs"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="brand">FaceRecall</p>
+      <h1 id="scan-title">相机扫描</h1>
+      <p><a href="/">照片识别</a> · <a id="other-mode" href="/scan/offline">离线识别</a></p>
+    </header>
+    <section class="card">
+      <div class="scan-actions">
+        <button type="button" id="scan-start">开始识别</button>
+        <button type="button" id="scan-stop" disabled>停止</button>
+        <label class="scan-file">相册试识别<input type="file" id="scan-photo" accept="image/*"></label>
+      </div>
+      <p id="scan-status" role="status">打开相机后自动识别画面中央的人脸。</p>
+      <div id="scan-view" class="scan-view" hidden>
+        <video id="scan-video" muted playsinline hidden></video>
+        <canvas id="scan-still" hidden></canvas>
+        <div id="scan-box" class="scan-box" hidden><span id="scan-label"></span></div>
+      </div>
+    </section>
+    <section class="card" id="offline-tools" hidden>
+      <div class="scan-actions">
+        <button type="button" id="prepare-offline">准备离线资源</button>
+        <span id="library-size"></span>
+      </div>
+      <p id="offline-status" role="status">首次联网准备约 50 MB。然后可断网重新打开本页。</p>
+      <label class="scan-file">导入已有人员库<input id="import-gallery" type="file" accept=".json,application/json"></label>
+      <form id="local-enroll" class="offline-form">
+        <label>参考照片<input id="local-photo" type="file" accept="image/*" required></label>
+        <label>姓名<input id="local-name" maxlength="80" required></label>
+        <label>职位<input id="local-position" maxlength="80" placeholder="可留空"></label>
+        <button type="submit">录入本机</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

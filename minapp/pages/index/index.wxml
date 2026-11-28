@@ -1,27 +1,20 @@
-<!--index.wxml-->
-<scroll-view class="scrollarea" scroll-y type="list">
-  <view class="container">
-    <view class="userinfo">
-      <block wx:if="{{canIUseNicknameComp && !hasUserInfo}}">
-        <button class="avatar-wrapper" open-type="chooseAvatar" bind:chooseavatar="onChooseAvatar">
-          <image class="avatar" src="{{userInfo.avatarUrl}}"></image>
-        </button>
-        <view class="nickname-wrapper">
-          <text class="nickname-label">昵称</text>
-          <input type="nickname" class="nickname-input" placeholder="请输入昵称" bind:change="onInputChange" />
-        </view>
-      </block>
-      <block wx:elif="{{!hasUserInfo}}">
-        <button wx:if="{{canIUseGetUserProfile}}" bindtap="getUserProfile"> 获取头像昵称 </button>
-        <view wx:else> 请使用2.10.4及以上版本基础库 </view>
-      </block>
-      <block wx:else>
-        <image bindtap="bindViewTap" class="userinfo-avatar" src="{{userInfo.avatarUrl}}" mode="cover"></image>
-        <text class="userinfo-nickname">{{userInfo.nickName}}</text>
-      </block>
-    </view>
-    <view class="usermotto">
-      <text class="user-motto">{{motto}}</text>
-    </view>
+<view class="scan-page">
+  <input class="server" value="{{server}}" bindinput="editServer" disabled="{{scanning || choosing}}" placeholder="https://识别服务域名" />
+  <view wx:if="{{!scanning}}" class="actions">
+    <button type="primary" bindtap="startScan" disabled="{{choosing}}">开始扫描</button>
+    <button bindtap="recognizeAlbum" disabled="{{choosing}}">相册识别</button>
   </view>
-</scroll-view>
+  <button wx:else bindtap="stopScan">停止</button>
+  <view wx:if="{{scanning}}" class="preview">
+    <camera class="camera" mode="normal" device-position="back" flash="off" frame-size="medium" bindinitdone="cameraReady" binderror="cameraError" bindstop="cameraError">
+      <cover-view wx:if="{{label}}" class="match">{{label}}</cover-view>
+    </camera>
+  </view>
+  <view class="scan-status">{{status}}</view>
+  <view wx:if="{{preview}}" class="album-preview">
+    <image mode="widthFix" src="{{preview}}" class="album-image" />
+    <view wx:for="{{faces}}" wx:key="id" class="album-box" style="{{item.style}}"><text>{{item.number}}</text></view>
+  </view>
+  <view wx:for="{{faces}}" wx:key="id" class="album-result">{{item.number}}. {{item.label}}</view>
+  <canvas type="2d" id="encoder" class="encoder" />
+</view>

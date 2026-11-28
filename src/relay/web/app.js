@@ -11,8 +11,10 @@ const faceList = document.querySelector("#face-list");
 const hint = document.querySelector("#enroll-hint");
 const pickerLabel = document.querySelector("#picker-label");
 const retry = document.querySelector("#retry");
+const deepScan = document.querySelector("#deep-scan");
 const submit = document.querySelector("#submit");
 const result = document.querySelector("#result");
+const localPhoto = window.faceRecallLocalPhoto;
 const modeButtons = [...document.querySelectorAll("[data-mode]")];
 const statuses = {
   too_small: ["人脸太小", "请换一张更近的照片"],
@@ -25,6 +27,7 @@ let mode = "recognize";
 let faces = [];
 let request;
 let refreshMatches = false;
+let detailed = false;
 const labels = new Map();
 let placedFaces = [];
 
@@ -245,6 +248,7 @@ function renderFaces() {
 }
 
 async function send(path, payload, signal) {
+  if (localPhoto) return localPhoto(path, payload, signal);
   const response = await fetch(path, { method: "POST", body: payload, signal });
   const data = await response.json();
   if (!response.ok) {
@@ -259,6 +263,7 @@ async function analyze() {
   stage.hidden = true;
   preview.removeAttribute("src");
   retry.hidden = true;
+  if (deepScan) deepScan.hidden = true;
   faces = [];
   labels.clear();
   renderFaces();
@@ -272,7 +277,8 @@ async function analyze() {
   request = upload;
   const payload = new FormData();
   payload.set("file", file);
-  show("正在检测人脸…");
+  if (detailed) payload.set("detailed", "1");
+  show(detailed ? "正在分区补检人脸…" : "正在检测人脸…");
   try {
     const data = await send("/api/analyze", payload, upload.signal);
     if (upload.signal.aborted) return;
@@ -280,11 +286,12 @@ async function analyze() {
     stage.hidden = false;
     faces = data.faces;
     renderFaces();
+    if (deepScan) deepScan.hidden = !data.canRescan;
     show(faces.length ? `检测到 ${faces.length} 张人脸` : "没有检测到人脸，请换一张照片。");
   } catch (error) {
     if (upload.signal.aborted) return;
     retry.hidden = false;
-    show(error instanceof TypeError ? "暂时无法连接识别服务，请重试。" : error.message, "error");
+    show(!localPhoto && error instanceof TypeError ? "暂时无法连接识别服务，请重试。" : error.message, "error");
   }
 }
 
@@ -299,8 +306,9 @@ for (const button of modeButtons) {
   });
 }
 
-photo.addEventListener("change", analyze);
+photo.addEventListener("change", () => { detailed = false; analyze(); });
 retry.addEventListener("click", analyze);
+deepScan?.addEventListener("click", () => { detailed = true; analyze(); });
 preview.addEventListener("load", layoutBadges);
 window.addEventListener("resize", layoutBadges);
 
@@ -319,14 +327,15 @@ form.addEventListener("submit", async (event) => {
   payload.set("file", photo.files[0]);
   payload.set("labels", JSON.stringify(selected));
   const controls = [submit, photo, ...modeButtons, ...stage.querySelectorAll("button"), ...faceList.querySelectorAll("input")];
+  if (deepScan) controls.push(deepScan);
   for (const control of controls) control.disabled = true;
   show("正在录入…");
   try {
     const data = await send("/api/enroll-faces", payload);
     refreshMatches = true;
-    show(`信息已保存。新增 ${data.added} 张，${data.already_present} 张已有样本未重复入库。`);
+    show(`信息已保存。新增 ${data.added} 张，${data.already_present} 张已有样本未重复入库。${data.notice || ""}`);
   } catch (error) {
-    show(error instanceof TypeError ? "暂时无法连接识别服务，请重试。" : error.message, "error");
+    show(!localPhoto && error instanceof TypeError ? "暂时无法连接识别服务，请重试。" : error.message, "error");
   } finally {
     for (const control of controls) control.disabled = false;
   }

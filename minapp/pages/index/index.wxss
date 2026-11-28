@@ -1,62 +1,14 @@
-/**index.wxss**/
-page {
-  height: 100vh;
-  display: flex;
-  flex-direction: column;
-}
-.scrollarea {
-  flex: 1;
-  overflow-y: hidden;
-}
-
-.userinfo {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  color: #aaa;
-  width: 80%;
-}
-
-.userinfo-avatar {
-  overflow: hidden;
-  width: 128rpx;
-  height: 128rpx;
-  margin: 20rpx;
-  border-radius: 50%;
-}
-
-.usermotto {
-  margin-top: 200px;
-}
-
-.avatar-wrapper {
-  padding: 0;
-  width: 56px !important;
-  border-radius: 8px;
-  margin-top: 40px;
-  margin-bottom: 40px;
-}
-
-.avatar {
-  display: block;
-  width: 56px;
-  height: 56px;
-}
-
-.nickname-wrapper {
-  display: flex;
-  width: 100%;
-  padding: 16px;
-  box-sizing: border-box;
-  border-top: .5px solid rgba(0, 0, 0, 0.1);
-  border-bottom: .5px solid rgba(0, 0, 0, 0.1);
-  color: black;
-}
-
-.nickname-label {
-  width: 105px;
-}
-
-.nickname-input {
-  flex: 1;
-}
+.scan-page { padding: 32rpx; }
+.server { box-sizing: border-box; width: 100%; padding: 20rpx; border: 1px solid #879c91; border-radius: 12rpx; margin-bottom: 20rpx; }
+.actions { display: flex; gap: 16rpx; }
+.actions button { flex: 1; padding-inline: 14rpx; }
+.preview { position: relative; height: 65vh; margin-top: 24rpx; }
+.camera { width: 100%; height: 100%; }
+.match { position: absolute; top: 16rpx; left: 16rpx; padding: 10rpx 16rpx; color: #fff; background: #17382b; border-radius: 8rpx; }
+.scan-status { margin-top: 20rpx; color: #254439; }
+.encoder { position: fixed; left: -9999px; top: 0; width: 1px; height: 1px; }
+.album-preview { position: relative; margin-top: 20rpx; }
+.album-image { display: block; width: 100%; }
+.album-box { position: absolute; box-sizing: border-box; border: 2px solid #6ff7af; }
+.album-box text { position: absolute; top: 0; left: 0; padding-inline: 6rpx; color: white; background: #17382b; }
+.album-result { margin-top: 12rpx; color: #254439; }

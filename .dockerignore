@@ -1,0 +1,7 @@
+*
+!Dockerfile
+!requirements.txt
+!src/
+!src/relay/
+!src/relay/**
+**/__pycache__/

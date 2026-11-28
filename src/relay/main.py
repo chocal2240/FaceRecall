@@ -1,4 +1,5 @@
 import base64
+import sqlite3
 from pathlib import Path
 from typing import Annotated
 
@@ -8,12 +9,16 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
-from .gallery import Match, enroll, enroll_faces, identify, identify_many
-from .recognition import MAX_PHOTO_BYTES, PhotoError, face_engine, resize_to_fit
+from .gallery import Match, database, enroll, enroll_faces, identify, identify_many
+from .recognition import DETECTOR, MAX_PHOTO_BYTES, RECOGNIZER, PhotoError, face_engine, resize_to_fit, runtime_home
 
 
 app = FastAPI(title="FaceRecall Demo2")
 web_dir = Path(__file__).with_name("web")
+scan_dir = web_dir / "scan"
+ort_dist = Path(__file__).resolve().parents[2] / "dist/demo5/node_modules/onnxruntime-web/dist"
+offline_models = {DETECTOR, RECOGNIZER}
+offline_runtime = {"ort.wasm.min.mjs", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm"}
 app.mount("/assets", StaticFiles(directory=web_dir), name="assets")
 
 
@@ -34,6 +39,41 @@ def home() -> FileResponse:
 @app.get("/healthz")
 def health_check() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/readyz", include_in_schema=False)
+def readiness_check() -> dict[str, str]:
+    try:
+        face_engine()
+        with database() as db:
+            db.execute("SELECT person_id FROM face_samples LIMIT 1").fetchone()
+    except (RuntimeError, OSError, sqlite3.Error) as error:
+        raise HTTPException(503, "模型或人员库尚未就绪。") from error
+    return {"status": "ready"}
+
+
+@app.get("/scan/online", include_in_schema=False)
+@app.get("/scan/offline", include_in_schema=False)
+def scan_page() -> FileResponse:
+    return FileResponse(scan_dir / "index.html")
+
+
+@app.get("/scan/sw.js", include_in_schema=False)
+def offline_worker() -> FileResponse:
+    return FileResponse(scan_dir / "sw.js", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/scan/asset/{filename}", include_in_schema=False)
+def offline_asset(filename: str) -> FileResponse:
+    if filename in offline_models:
+        path = runtime_home() / "models" / filename
+    elif filename in offline_runtime:
+        path = ort_dist / filename
+    else:
+        raise HTTPException(404)
+    if not path.is_file():
+        raise HTTPException(404, "离线资源尚未准备。")
+    return FileResponse(path)
 
 
 def photo_bytes(file: UploadFile) -> bytes:
@@ -63,10 +103,7 @@ def inspect_photo(photo: bytes):
         raise HTTPException(503, str(error)) from error
 
 
-@app.post("/api/analyze")
-def analyze(file: Annotated[UploadFile, File()]) -> dict:
-    image, faces = inspect_photo(photo_bytes(file))
-    height, width = image.shape[:2]
+def format_faces(faces, width: int, height: int) -> list[dict]:
     found = iter(identify_many([face.feature for face in faces if face.feature is not None]))
     results = []
     for face in faces:
@@ -81,9 +118,25 @@ def analyze(file: Annotated[UploadFile, File()]) -> dict:
             "status": match.status,
             "enrollable": face.feature is not None,
         })
+    return results
+
+
+@app.post("/api/analyze")
+def analyze(file: Annotated[UploadFile, File()]) -> dict:
+    image, faces = inspect_photo(photo_bytes(file))
+    height, width = image.shape[:2]
+    results = format_faces(faces, width, height)
     _, jpeg = cv2.imencode(".jpg", resize_to_fit(image, 1200), [cv2.IMWRITE_JPEG_QUALITY, 86])
     preview = base64.b64encode(jpeg).decode("ascii")
     return {"preview": f"data:image/jpeg;base64,{preview}", "faces": results}
+
+
+@app.post("/api/scan")
+def scan_frame(file: Annotated[UploadFile, File()]) -> dict:
+    image, faces = inspect_photo(photo_bytes(file))
+    height, width = image.shape[:2]
+    results = format_faces(faces, width, height)
+    return {"faces": [{key: face[key] for key in ("box", "name", "position", "status")} for face in results]}
 
 
 @app.post("/api/enroll-faces")
