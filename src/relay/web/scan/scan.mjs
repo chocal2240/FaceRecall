@@ -14,12 +14,93 @@ const status = element("scan-status");
 const start = element("scan-start");
 const stop = element("scan-stop");
 const photo = element("scan-photo");
+const placeholder = element("scan-placeholder");
+const statusDot = element("scan-status-dot");
+const currentBox = element("scan-current");
+const currentName = element("scan-current-name");
+const currentTitle = element("scan-current-title");
+const resultTag = element("scan-result-tag");
+const historyList = element("scan-history");
+const clearHistoryBtn = element("scan-clear-history");
 const fileCanvas = document.createElement("canvas");
 const storageKey = "facerecall-local-sface-2021dec-v1";
 const interval = 550;
 let stream;
 let run;
 let library = [];
+let recentHits = [];
+
+function recordHistory(face) {
+  if (!historyList || !face?.name) return;
+  const key = `${face.name}|${face.position || ""}`;
+  const now = new Date();
+  const timeText = now.toTimeString().slice(0, 8);
+  recentHits = [{ key, name: face.name, position: face.position || "", time: timeText }, ...recentHits.filter(item => item.key !== key)].slice(0, 6);
+  renderHistory();
+}
+
+function renderHistory() {
+  if (!historyList) return;
+  historyList.replaceChildren();
+  if (!recentHits.length) {
+    const empty = document.createElement("li");
+    empty.className = "history-empty";
+    empty.textContent = "暂无识别记录";
+    historyList.append(empty);
+    if (clearHistoryBtn) clearHistoryBtn.hidden = true;
+    return;
+  }
+  if (clearHistoryBtn) clearHistoryBtn.hidden = false;
+  for (const item of recentHits) {
+    const li = document.createElement("li");
+    li.className = "history-item";
+    const info = document.createElement("div");
+    const nameEl = document.createElement("strong");
+    nameEl.textContent = item.name;
+    info.append(nameEl);
+    if (item.position) {
+      const posEl = document.createElement("small");
+      posEl.textContent = item.position;
+      info.append(posEl);
+    }
+    const timeEl = document.createElement("span");
+    timeEl.className = "history-time";
+    timeEl.textContent = item.time;
+    li.append(info, timeEl);
+    historyList.append(li);
+  }
+}
+
+clearHistoryBtn?.addEventListener("click", () => {
+  recentHits = [];
+  renderHistory();
+});
+
+function updateSideResult(face) {
+  if (!currentBox || !currentName || !currentTitle) return;
+  if (!face) {
+    currentBox.className = "current-result idle";
+    currentName.textContent = "等待识别";
+    currentTitle.textContent = "请将人物移至画面中央";
+    if (resultTag) { resultTag.textContent = "待命"; resultTag.className = "mini-tag"; }
+    return;
+  }
+  if (face.name) {
+    currentBox.className = "current-result matched";
+    currentName.textContent = face.name;
+    currentTitle.textContent = face.position || "已匹配人员库";
+    if (resultTag) { resultTag.textContent = "已识别"; resultTag.className = "mini-tag matched"; }
+    recordHistory(face);
+    return;
+  }
+  currentBox.className = "current-result";
+  currentName.textContent = describe(face);
+  currentTitle.textContent = face.status === "checking" ? "正在连续确认身份…" : "未在人员库中匹配到熟人";
+  if (resultTag) {
+    resultTag.textContent = face.status === "checking" ? "确认中" : "未匹配";
+    resultTag.className = "mini-tag warn";
+  }
+}
 
 function drawSource(canvas, source, width, height, limit) {
   const scale = Math.min(1, limit / Math.max(width, height));
@@ -29,12 +110,13 @@ function drawSource(canvas, source, width, height, limit) {
 }
 
 function describe(face) {
-  if (face?.name) return [face.name, face.position].filter(Boolean).join(" - ");
+  if (face?.name) return [face.position, face.name].filter(Boolean).join(" ");
   return ({ checking: "正在确认", too_small: "请靠近一点", empty_gallery: "请先录入人物" })[face?.status] || "未识别";
 }
 
 function render(face) {
   outline.hidden = !face;
+  updateSideResult(face);
   if (!face) return;
   const [x, y, w, h] = face.box;
   const left = Math.max(0, x - w * 0.16);
@@ -116,6 +198,8 @@ function finishRun(current = run) {
   video.hidden = true;
   still.hidden = true;
   view.hidden = true;
+  if (placeholder) placeholder.hidden = false;
+  if (statusDot) statusDot.classList.remove("active");
   render(null);
   start.disabled = false;
   stop.disabled = true;
@@ -180,6 +264,8 @@ start.addEventListener("click", async () => {
     }
     stream = camera;
     video.srcObject = stream;
+    if (placeholder) placeholder.hidden = true;
+    if (statusDot) statusDot.classList.add("active");
     view.hidden = video.hidden = false;
     await video.play();
     await scanCamera(current);
@@ -216,6 +302,7 @@ photo.addEventListener("change", async () => {
   try {
     await openImage(still, file, offline ? 640 : 1280);
     if (current.signal.aborted) return;
+    if (placeholder) placeholder.hidden = true;
     view.hidden = still.hidden = false;
     const face = await findFace(still, current.signal);
     if (current.signal.aborted) return;

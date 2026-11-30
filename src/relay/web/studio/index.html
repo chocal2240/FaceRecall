@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#17262d">
+  <title>FaceRecall · 熟人名录与识别</title>
+  <link rel="icon" href="/static/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css?v=2">
+  <script src="/static/face-labels.js?v=2" defer></script>
+  <script src="/static/app.js?v=2" defer></script>
+</head>
+<body>
+  <!-- Inline SVG sprite guarantees crisp stroke rendering and theme color inheritance in every browser -->
+  <svg class="svg-sprite" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="ic-portrait" viewBox="0 0 24 24">
+        <circle cx="12" cy="8.5" r="3.5"/>
+        <path d="M5.5 19.2c1.1-3.2 3.5-4.7 6.5-4.7s5.4 1.5 6.5 4.7"/>
+      </symbol>
+      <symbol id="ic-users" viewBox="0 0 24 24">
+        <circle cx="9.2" cy="8.2" r="3.1"/>
+        <path d="M3.5 19.2c.9-2.9 3-4.3 5.7-4.3s4.8 1.4 5.7 4.3"/>
+        <path d="M16.2 6.2a2.6 2.6 0 0 1 0 5.1"/>
+        <path d="M17.5 15.2c1.7.4 2.9 1.6 3.5 3.6"/>
+      </symbol>
+      <symbol id="ic-import" viewBox="0 0 24 24">
+        <path d="M12 15V4"/>
+        <path d="m8.2 8.2 3.8-4 3.8 4"/>
+        <path d="M4.5 15.5v2.7A1.8 1.8 0 0 0 6.3 20h11.4a1.8 1.8 0 0 0 1.8-1.8v-2.7"/>
+      </symbol>
+      <symbol id="ic-activity" viewBox="0 0 24 24">
+        <path d="M3 12h4.2l2.6-6.5 3.8 13 2.7-6.5H21"/>
+      </symbol>
+      <symbol id="ic-image" viewBox="0 0 24 24">
+        <rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/>
+        <circle cx="8.8" cy="9.5" r="1.4"/>
+        <path d="m4.5 17 4.7-4.6 3.3 3.2 2.7-2.6 4.3 4.2"/>
+      </symbol>
+      <symbol id="ic-camera" viewBox="0 0 24 24">
+        <path d="M4 8.5A2 2 0 0 1 6 6.5h2.2l1.4-2h4.8l1.4 2H18a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8.5Z"/>
+        <circle cx="12" cy="12.8" r="3.1"/>
+      </symbol>
+      <symbol id="ic-shield" viewBox="0 0 24 24">
+        <path d="M12 3.5 19 6v5.6c0 4.4-3 7.4-7 8.9-4-1.5-7-4.5-7-8.9V6l7-2.5Z"/>
+        <path d="m9 12.1 2.1 2.1 4.1-4.3"/>
+      </symbol>
+      <symbol id="ic-plus" viewBox="0 0 24 24">
+        <path d="M12 5.5v13"/>
+        <path d="M5.5 12h13"/>
+      </symbol>
+      <symbol id="ic-download" viewBox="0 0 24 24">
+        <path d="M12 4.5v10.5"/>
+        <path d="m8.2 11.4 3.8 3.9 3.8-3.9"/>
+        <path d="M4.5 19.2h15"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <aside class="sidebar">
+    <a class="brand" href="/">
+      <img src="/static/mark.svg" alt="" width="36" height="36">
+      <span>FaceRecall<small>熟人名录与识别</small></span>
+    </a>
+
+    <div class="nav-label">导航</div>
+    <nav aria-label="主导航">
+      <button type="button" data-page="recognize" class="nav-item active" aria-current="page">
+        <svg class="icon" aria-hidden="true"><use href="#ic-portrait"/></svg>
+        <span>照片识别</span>
+      </button>
+      <button type="button" data-page="people" class="nav-item">
+        <svg class="icon" aria-hidden="true"><use href="#ic-users"/></svg>
+        <span>人员名录</span>
+      </button>
+      <button type="button" data-page="import" class="nav-item">
+        <svg class="icon" aria-hidden="true"><use href="#ic-import"/></svg>
+        <span>批量导入</span>
+      </button>
+      <button type="button" data-page="system" class="nav-item">
+        <svg class="icon" aria-hidden="true"><use href="#ic-activity"/></svg>
+        <span>运行状态</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="workspace-badge">
+        <svg class="icon" aria-hidden="true"><use href="#ic-shield"/></svg>
+        <div>
+          <span>本地运行</span>
+          <small>查询照片不留存</small>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <div class="crumbs">
+        <span>FaceRecall</span>
+        <span class="separator">/</span>
+        <strong id="breadcrumb">照片识别</strong>
+      </div>
+      <div class="topbar-right">
+        <span class="pill" id="connection-status">正在连接</span>
+      </div>
+    </header>
+
+    <div class="content">
+      <div id="global-alert" class="notice error" role="alert" hidden></div>
+
+      <!-- 1. 照片识别 -->
+      <section id="page-recognize" class="page">
+        <div class="page-heading">
+          <div>
+            <h1>照片识别</h1>
+            <p>上传单人照或合照，右侧查看匹配结果。</p>
+          </div>
+          <div class="heading-actions">
+            <a class="secondary link-btn" href="/scan/online">
+              <svg class="icon" aria-hidden="true"><use href="#ic-camera"/></svg>
+              <span>相机扫描</span>
+            </a>
+            <button type="button" class="primary" data-enroll="">
+              <svg class="icon" aria-hidden="true"><use href="#ic-plus"/></svg>
+              <span>录入新成员</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="stats">
+          <div>
+            <span>已收录人员</span>
+            <strong id="people-count">—</strong>
+            <small>位</small>
+          </div>
+          <div>
+            <span>有效参考照</span>
+            <strong id="sample-count">—</strong>
+            <small>张</small>
+          </div>
+          <div class="engine-stat">
+            <span>识别服务</span>
+            <strong id="engine-state">检查中</strong>
+          </div>
+        </div>
+
+        <div class="recognize-grid">
+          <section class="card input-card">
+            <div class="card-heading">
+              <div>
+                <h2>选择照片</h2>
+                <p class="card-subtitle">支持点击上传、拖拽或 Ctrl+V 粘贴</p>
+              </div>
+              <span class="tag">单人 / 合照</span>
+            </div>
+
+            <form id="recognize-form">
+              <label class="dropzone" id="recognize-drop" for="recognize-file">
+                <span class="upload-symbol" aria-hidden="true">
+                  <svg class="icon"><use href="#ic-image"/></svg>
+                </span>
+                <strong>点击或拖拽上传照片</strong>
+                <span>JPG / PNG / WebP · 最大 10 MB</span>
+                <span class="file-choice">选择照片</span>
+                <input id="recognize-file" name="file" type="file" accept="image/jpeg,image/png,image/webp">
+              </label>
+
+              <div class="preview" id="preview-wrap" hidden>
+                <div class="photo-toolbar">
+                  <span id="photo-name"></span>
+                  <div class="preview-actions">
+                    <button type="button" class="secondary small" id="change-photo">换一张</button>
+                    <button type="button" class="secondary small" id="clear-photo">清除</button>
+                  </div>
+                </div>
+                <div class="photo-stage" id="photo-stage">
+                  <img id="recognize-preview" alt="待识别照片预览">
+                  <div class="face-focus-layer" aria-hidden="true"></div>
+                  <svg class="face-label-lines" aria-hidden="true"></svg>
+                  <div class="face-label-layer" role="group" aria-label="照片中的人物提示"></div>
+                </div>
+                <div id="face-label-overflow" class="face-label-overflow" role="group" aria-label="更多人物切换" hidden></div>
+              </div>
+
+              <div class="photo-footer-row">
+                <p id="photo-result-summary" class="photo-result-summary" role="status" hidden></p>
+                <p id="photo-meta" class="photo-meta" hidden></p>
+              </div>
+
+              <button class="primary full" id="recognize-submit" type="submit" disabled>开始识别</button>
+            </form>
+          </section>
+
+          <section class="card result-card" aria-live="polite" aria-atomic="true">
+            <div class="card-heading">
+              <div>
+                <h2>人物档案</h2>
+                <p class="card-subtitle">点击人物或侧边名牌切换</p>
+              </div>
+              <span class="tag" id="result-badge">等待查询</span>
+            </div>
+
+            <div id="face-navigation" class="face-navigation" role="group" aria-label="切换合照人物" hidden></div>
+
+            <div id="result" class="result-content" tabindex="-1">
+              <div class="idle-emblem" aria-hidden="true">
+                <svg class="icon"><use href="#ic-portrait"/></svg>
+              </div>
+              <h3>等待上传照片</h3>
+              <p>选择照片并点击「开始识别」查看结果。</p>
+            </div>
+
+            <div class="result-foot">
+              <svg class="icon" aria-hidden="true"><use href="#ic-shield"/></svg>
+              <span>仅检索本地已收录人员，查询照片用后即释放</span>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- 2. 人员名录 -->
+      <section id="page-people" class="page" hidden>
+        <div class="page-heading">
+          <div>
+            <h1>人员名录</h1>
+            <p>查看、筛选与管理已收录人员。</p>
+          </div>
+          <div class="heading-actions">
+            <button type="button" class="secondary" id="backup-button">
+              <svg class="icon" aria-hidden="true"><use href="#ic-download"/></svg>
+              <span>备份人员库</span>
+            </button>
+            <button type="button" class="primary" data-enroll="">
+              <svg class="icon" aria-hidden="true"><use href="#ic-plus"/></svg>
+              <span>录入新成员</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <label class="search-label" for="people-search">
+            <span>搜索名录</span>
+            <input id="people-search" type="search" placeholder="姓名、院校、职称或备注">
+          </label>
+          <label class="filter-label" for="filter-affiliation">
+            <span>院校 / 单位</span>
+            <select id="filter-affiliation">
+              <option value="">全部单位</option>
+            </select>
+          </label>
+          <label class="filter-label" for="filter-position">
+            <span>职称 / 身份</span>
+            <select id="filter-position">
+              <option value="">全部职称</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="directory-controls">
+          <p id="people-summary" role="status">正在读取人员名录…</p>
+          <div class="view-toggle" role="group" aria-label="名录视图切换">
+            <button type="button" data-view="cards" aria-pressed="true">名片</button>
+            <button type="button" data-view="list" aria-pressed="false">列表</button>
+          </div>
+        </div>
+
+        <div id="people-list" class="people-grid"></div>
+      </section>
+
+      <!-- 3. 批量导入 -->
+      <section id="page-import" class="page" hidden>
+        <div class="page-heading">
+          <div>
+            <h1>批量导入</h1>
+            <p>支持 ZIP 照片包或 JSON 人员库导入。</p>
+          </div>
+        </div>
+
+        <div class="import-grid">
+          <section class="card">
+            <h2>上传导入文件</h2>
+            <form id="import-form">
+              <label class="dropzone compact" for="import-file">
+                <span class="upload-symbol" aria-hidden="true">
+                  <svg class="icon"><use href="#ic-import"/></svg>
+                </span>
+                <strong>选择 ZIP 压缩包或 JSON 文件</strong>
+                <span id="import-name">ZIP 上限 32 MB（最多 300 条）· 支持直接导入特征库 JSON</span>
+                <input id="import-file" type="file" accept=".zip,.json,application/zip,application/json" required>
+              </label>
+              <button class="primary full" type="submit">开始导入并核查</button>
+            </form>
+            <p class="help">每条记录独立处理，重复项自动跳过，异常项列出原因。</p>
+          </section>
+
+          <section class="card">
+            <h2>支持的格式</h2>
+            <ol class="steps">
+              <li><strong>ZIP 照片包</strong>：根目录含 UTF-8 <code>manifest.csv</code> 与照片目录，支持 <code>person_key, name, affiliation, position, photo, notes</code> 或学院导出清单列。</li>
+              <li><strong>JSON 人员库</strong>：支持导出的 <code>facerecall-gallery.json</code> 或手机离线库 JSON（含 <code>modelVersion</code> 与 <code>people</code> 特征列表）。</li>
+            </ol>
+            <pre>manifest.csv
+photos/
+  person-001.jpg
+  person-002.jpg</pre>
+            <div class="inline-links">
+              <button type="button" class="secondary" id="template-button">
+                <svg class="icon" aria-hidden="true"><use href="#ic-download"/></svg>
+                <span>下载 CSV 模板</span>
+              </button>
+              <button type="button" class="secondary" id="export-json-button">
+                <svg class="icon" aria-hidden="true"><use href="#ic-download"/></svg>
+                <span>导出当前库 JSON</span>
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <section class="card import-report" id="import-report" hidden aria-live="polite">
+          <div class="card-heading">
+            <h2>本次导入明细</h2>
+            <button type="button" class="secondary small" id="report-button">下载 JSON 报告</button>
+          </div>
+          <p id="import-summary"></p>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>序号</th>
+                  <th>姓名</th>
+                  <th>结果</th>
+                  <th>说明</th>
+                </tr>
+              </thead>
+              <tbody id="import-results"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <!-- 4. 运行状态 -->
+      <section id="page-system" class="page" hidden>
+        <div class="page-heading">
+          <div>
+            <h1>运行状态</h1>
+            <p>查看服务、人员库与设备接入状态。</p>
+          </div>
+          <button type="button" class="secondary" id="refresh-button">刷新状态</button>
+        </div>
+
+        <section class="card">
+          <h2>服务与模型信息</h2>
+          <dl id="system-details" class="details"></dl>
+        </section>
+
+        <div class="system-grid">
+          <section class="card">
+            <h2>相机扫描与离线页</h2>
+            <p class="card-copy">打开相机实时识别或手机离线模式。</p>
+            <div class="inline-links">
+              <a class="secondary link-btn" href="/scan/online">
+                <svg class="icon" aria-hidden="true"><use href="#ic-camera"/></svg>
+                <span>在线相机扫描</span>
+              </a>
+              <a class="secondary link-btn" href="/scan/offline">离线扫描页</a>
+            </div>
+          </section>
+          <section class="card">
+            <h2>眼镜接入</h2>
+            <p class="card-copy">设备型号确定后，复用当前识别接口回传姓名与职称。</p>
+            <span class="tag">待硬件联调</span>
+          </section>
+        </div>
+      </section>
+
+      <footer>
+        <span>FaceRecall · 本地熟人识别</span>
+      </footer>
+    </div>
+  </main>
+
+  <!-- 录入 / 补充照片 / 合照快捷建档弹窗 -->
+  <dialog id="enroll-dialog" aria-labelledby="enroll-title">
+    <form id="enroll-form">
+      <div class="card-heading">
+        <h2 id="enroll-title">录入新成员</h2>
+        <button type="button" class="icon-button" data-close="enroll-dialog" aria-label="关闭窗口">×</button>
+      </div>
+      <input type="hidden" name="person_id" id="enroll-id">
+      <input type="hidden" name="face_id" id="enroll-face-id">
+
+      <div id="enroll-face-preview-wrap" class="enroll-face-banner" hidden>
+        <img id="enroll-face-preview" alt="待录入人物头像">
+        <div>
+          <strong>使用当前照片中的该人物建档</strong>
+          <small>保存后将自动刷新识别结果。</small>
+        </div>
+      </div>
+
+      <label for="enroll-name">姓名</label>
+      <input id="enroll-name" name="name" maxlength="80" required placeholder="请输入姓名">
+
+      <div class="field-row">
+        <div>
+          <label for="enroll-affiliation">院校 / 单位</label>
+          <input id="enroll-affiliation" name="affiliation" maxlength="80" placeholder="请输入院校或单位">
+        </div>
+        <div>
+          <label for="enroll-position">职称 / 职务</label>
+          <input id="enroll-position" name="position" maxlength="80" placeholder="请输入职称或职务">
+        </div>
+      </div>
+
+      <label for="enroll-notes">学院、研究方向或备注 <span class="quiet">选填</span></label>
+      <textarea id="enroll-notes" name="notes" maxlength="500" rows="3" placeholder="选填，如所属学院、研究方向或相识场合"></textarea>
+
+      <div id="enroll-file-wrap">
+        <label for="enroll-file">参考照片</label>
+        <input id="enroll-file" name="file" type="file" accept="image/jpeg,image/png,image/webp" required>
+        <p class="help">请选择清晰单人照，原始照片处理后即释放。</p>
+      </div>
+
+      <p id="enroll-error" class="inline-error" role="alert"></p>
+      <button class="primary full" type="submit">保存到人员库</button>
+    </form>
+  </dialog>
+
+  <!-- 人员资料管理弹窗 -->
+  <dialog id="edit-dialog" aria-labelledby="edit-title">
+    <div class="card-heading">
+      <h2 id="edit-title">编辑人员资料</h2>
+      <button type="button" class="icon-button" data-close="edit-dialog" aria-label="关闭窗口">×</button>
+    </div>
+    <form id="edit-form">
+      <input type="hidden" id="edit-id">
+      <label for="edit-name">姓名</label>
+      <input id="edit-name" maxlength="80" required>
+
+      <div class="field-row">
+        <div>
+          <label for="edit-affiliation">院校 / 单位</label>
+          <input id="edit-affiliation" maxlength="80" placeholder="请输入院校或单位">
+        </div>
+        <div>
+          <label for="edit-position">职称 / 职务</label>
+          <input id="edit-position" maxlength="80" placeholder="请输入职称或职务">
+        </div>
+      </div>
+
+      <label for="edit-notes">学院、研究方向或备注</label>
+      <textarea id="edit-notes" maxlength="500" rows="3"></textarea>
+      <button class="primary full" type="submit">保存修改</button>
+    </form>
+
+    <div class="dialog-divider"></div>
+    <h3>已收录的参考照片</h3>
+    <div id="sample-list" class="sample-list"></div>
+    <p id="edit-error" class="inline-error" role="alert"></p>
+    <button type="button" class="danger full" id="delete-person">删除此人员及全部特征</button>
+  </dialog>
+
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

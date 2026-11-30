@@ -4,43 +4,182 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>相机扫描 · FaceRecall</title>
-  <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/scan/scan.css">
-  <script type="module" src="/assets/scan/scan.mjs"></script>
+  <link rel="stylesheet" href="/assets/scan/scan.css?v=3">
+  <script type="module" src="/assets/scan/scan.mjs?v=2"></script>
 </head>
 <body>
-  <main>
-    <header>
-      <p class="brand">FaceRecall</p>
-      <h1 id="scan-title">相机扫描</h1>
-      <p><a href="/">照片识别</a> · <a id="other-mode" href="/scan/offline">离线识别</a></p>
-    </header>
-    <section class="card">
-      <div class="scan-actions">
-        <button type="button" id="scan-start">开始识别</button>
-        <button type="button" id="scan-stop" disabled>停止</button>
-        <label class="scan-file">相册试识别<input type="file" id="scan-photo" accept="image/*"></label>
+  <svg class="svg-sprite" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="sc-back" viewBox="0 0 24 24">
+        <path d="M19 12H5"/>
+        <path d="m11 6-6 6 6 6"/>
+      </symbol>
+      <symbol id="sc-camera" viewBox="0 0 24 24">
+        <path d="M4 8.5A2 2 0 0 1 6 6.5h2.2l1.4-2h4.8l1.4 2H18a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8.5Z"/>
+        <circle cx="12" cy="12.8" r="3.1"/>
+      </symbol>
+      <symbol id="sc-stop" viewBox="0 0 24 24">
+        <rect x="6" y="6" width="12" height="12" rx="2.2"/>
+      </symbol>
+      <symbol id="sc-image" viewBox="0 0 24 24">
+        <rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/>
+        <circle cx="8.8" cy="9.5" r="1.4"/>
+        <path d="m4.5 17 4.7-4.6 3.3 3.2 2.7-2.6 4.3 4.2"/>
+      </symbol>
+      <symbol id="sc-user" viewBox="0 0 24 24">
+        <circle cx="12" cy="8.5" r="3.5"/>
+        <path d="M5.5 19.2c1.1-3.2 3.5-4.7 6.5-4.7s5.4 1.5 6.5 4.7"/>
+      </symbol>
+      <symbol id="sc-clock" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8.5"/>
+        <path d="M12 7.8v4.5l3 1.8"/>
+      </symbol>
+      <symbol id="sc-download" viewBox="0 0 24 24">
+        <path d="M12 4.5v10.5"/>
+        <path d="m8.2 11.4 3.8 3.9 3.8-3.9"/>
+        <path d="M4.5 19.2h15"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <header class="scan-topbar">
+    <div class="scan-topbar-inner">
+      <div class="scan-brand-group">
+        <a class="back-link" href="/">
+          <svg class="icon" aria-hidden="true"><use href="#sc-back"/></svg>
+          <span>返回工作台</span>
+        </a>
+        <span class="topbar-divider" aria-hidden="true"></span>
+        <span class="brand-name">FaceRecall</span>
       </div>
-      <p id="scan-status" role="status">打开相机后自动识别画面中央的人脸。</p>
-      <div id="scan-view" class="scan-view" hidden>
-        <video id="scan-video" muted playsinline hidden></video>
-        <canvas id="scan-still" hidden></canvas>
-        <div id="scan-box" class="scan-box" hidden><span id="scan-label"></span></div>
+      <nav class="mode-links" aria-label="扫描模式切换">
+        <a href="/">照片识别</a>
+        <a id="other-mode" href="/scan/offline">离线识别</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="scan-shell">
+    <div class="scan-heading">
+      <div>
+        <h1 id="scan-title">相机扫描</h1>
+        <p class="scan-subtitle">打开摄像头自动识别画面中央人物，也可直接选相册照片测试。</p>
       </div>
-    </section>
-    <section class="card" id="offline-tools" hidden>
-      <div class="scan-actions">
-        <button type="button" id="prepare-offline">准备离线资源</button>
-        <span id="library-size"></span>
+      <span class="live-pill" id="scan-mode-pill">实时取景</span>
+    </div>
+
+    <div class="scan-layout">
+      <section class="scan-card stage-card">
+        <div class="scan-actions">
+          <button type="button" id="scan-start" class="btn-primary">
+            <svg class="icon" aria-hidden="true"><use href="#sc-camera"/></svg>
+            <span>开始识别</span>
+          </button>
+          <button type="button" id="scan-stop" class="btn-secondary" disabled>
+            <svg class="icon" aria-hidden="true"><use href="#sc-stop"/></svg>
+            <span>停止</span>
+          </button>
+          <label class="scan-file btn-secondary">
+            <svg class="icon" aria-hidden="true"><use href="#sc-image"/></svg>
+            <span>相册试识别</span>
+            <input type="file" id="scan-photo" accept="image/*">
+          </label>
+        </div>
+
+        <div class="viewport-frame">
+          <div id="scan-placeholder" class="scan-placeholder">
+            <div class="placeholder-icon" aria-hidden="true">
+              <svg class="icon"><use href="#sc-camera"/></svg>
+            </div>
+            <strong>相机尚未开启</strong>
+            <span>点击「开始识别」授权摄像头，或选一张相册照片验证识别效果。</span>
+          </div>
+          <div id="scan-view" class="scan-view" hidden>
+            <video id="scan-video" muted playsinline hidden></video>
+            <canvas id="scan-still" hidden></canvas>
+            <div id="scan-box" class="scan-box" hidden><span id="scan-label"></span></div>
+          </div>
+        </div>
+
+        <div class="status-strip">
+          <span class="status-dot" id="scan-status-dot" aria-hidden="true"></span>
+          <p id="scan-status" role="status">打开相机后自动识别画面中央的人脸。</p>
+        </div>
+      </section>
+
+      <aside class="scan-side">
+        <section class="scan-card current-card" aria-live="polite">
+          <div class="card-head">
+            <h2>当前识别结果</h2>
+            <span class="mini-tag" id="scan-result-tag">待命</span>
+          </div>
+          <div id="scan-current" class="current-result idle">
+            <div class="current-icon" aria-hidden="true">
+              <svg class="icon"><use href="#sc-user"/></svg>
+            </div>
+            <strong id="scan-current-name">等待识别</strong>
+            <span id="scan-current-title">连续识别稳定后将在此显示院校、职称与姓名</span>
+          </div>
+        </section>
+
+        <section class="scan-card history-card">
+          <div class="card-head">
+            <h2>本次识别记录</h2>
+            <button type="button" id="scan-clear-history" class="text-btn" hidden>清空</button>
+          </div>
+          <ul id="scan-history" class="history-list">
+            <li class="history-empty">
+              <svg class="icon" aria-hidden="true"><use href="#sc-clock"/></svg>
+              <span>暂无识别记录</span>
+            </li>
+          </ul>
+        </section>
+      </aside>
+    </div>
+
+    <section class="scan-card offline-panel" id="offline-tools" hidden>
+      <div class="offline-grid">
+        <div class="offline-block">
+          <div class="card-head">
+            <h2>离线资源与人员库</h2>
+            <span id="library-size" class="mini-tag">本机库 0 人</span>
+          </div>
+          <p id="offline-status" class="offline-note" role="status">首次联网准备约 50 MB，完成后可断网重开本页。</p>
+          <div class="scan-actions">
+            <button type="button" id="prepare-offline" class="btn-primary">
+              <svg class="icon" aria-hidden="true"><use href="#sc-download"/></svg>
+              <span>准备离线资源</span>
+            </button>
+            <label class="scan-file btn-secondary">
+              <span>导入人员库 JSON</span>
+              <input id="import-gallery" type="file" accept=".json,application/json">
+            </label>
+          </div>
+        </div>
+
+        <div class="offline-block">
+          <div class="card-head">
+            <h2>快速录入本机</h2>
+          </div>
+          <form id="local-enroll" class="offline-form">
+            <label>
+              <span>参考照片</span>
+              <input id="local-photo" type="file" accept="image/*" required>
+            </label>
+            <div class="offline-row">
+              <label>
+                <span>姓名</span>
+                <input id="local-name" maxlength="80" required placeholder="请输入姓名">
+              </label>
+              <label>
+                <span>院校与职称</span>
+                <input id="local-position" maxlength="80" placeholder="选填，如 XX大学教授">
+              </label>
+            </div>
+            <button type="submit" class="btn-primary">保存到本机库</button>
+          </form>
+        </div>
       </div>
-      <p id="offline-status" role="status">首次联网准备约 50 MB。然后可断网重新打开本页。</p>
-      <label class="scan-file">导入已有人员库<input id="import-gallery" type="file" accept=".json,application/json"></label>
-      <form id="local-enroll" class="offline-form">
-        <label>参考照片<input id="local-photo" type="file" accept="image/*" required></label>
-        <label>姓名<input id="local-name" maxlength="80" required></label>
-        <label>职位<input id="local-position" maxlength="80" placeholder="可留空"></label>
-        <button type="submit">录入本机</button>
-      </form>
     </section>
   </main>
 </body>

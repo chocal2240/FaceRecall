@@ -1,4 +1,4 @@
-export const OFFLINE_CACHE = "facerecall-offline-v4";
+export const OFFLINE_CACHE = "facerecall-offline-v5";
 export const SITE_ROOT = import.meta.url ? new URL("../../", import.meta.url) : new URL("./", location.href);
 export const ASSET_PATH = new URL("scan/asset/", SITE_ROOT).href;
 export const DETECTOR = "face_detection_yunet_2023mar.onnx";

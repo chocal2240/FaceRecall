@@ -30,6 +30,8 @@ class Face:
     box: tuple[int, int, int, int]
     feature: np.ndarray | None
     issue: str | None
+    landmarks: tuple[tuple[float, float], ...] | None = None
+    thumbnail: bytes | None = None
 
 
 def decode_photo(photo: bytes) -> np.ndarray:
@@ -79,6 +81,11 @@ class FaceEngine:
 
     def encode(self, photo: bytes) -> np.ndarray:
         """Keep the single-photo path used by Demo1 and the faculty importer."""
+        feature, _ = self.encode_with_preview(photo)
+        return feature
+
+    def encode_with_preview(self, photo: bytes) -> tuple[np.ndarray, bytes | None]:
+        """Extract a single SFace 128-D feature and an aligned face preview JPEG."""
         image = decode_photo(photo)
         height, width = image.shape[:2]
         if max(height, width) > 960:
@@ -99,15 +106,34 @@ class FaceEngine:
                 raise PhotoError("照片中有多张人脸，请选择单人照片。")
             if min(faces[0, 2:4]) < MIN_FACE_SIDE:
                 raise PhotoError("人脸在照片中太小，请换一张近照。")
-            return self._feature(image, faces[0])
+            return self._feature_and_thumbnail(image, faces[0])
 
-    def _feature(self, image: np.ndarray, face: np.ndarray) -> np.ndarray:
+    def _feature_and_thumbnail(self, image: np.ndarray, face: np.ndarray) -> tuple[np.ndarray, bytes | None]:
         aligned = self.recognizer.alignCrop(image, face)
         feature = self.recognizer.feature(aligned).reshape(-1)
         length = np.linalg.norm(feature)
         if feature.size != 128 or not np.isfinite(length) or length == 0:
             raise PhotoError("无法提取有效特征，请换一张照片。")
-        return (feature / length).astype("<f4")
+        preview = self._portrait_thumbnail(image, face, aligned)
+        return (feature / length).astype("<f4"), preview
+
+    def _portrait_thumbnail(self, image: np.ndarray, face: np.ndarray, aligned: np.ndarray) -> bytes | None:
+        height, width = image.shape[:2]
+        x, y, w, h = map(float, face[:4])
+        side = max(w, h) * 1.45
+        cx, cy = x + w / 2, y + h * 0.48
+        x0 = max(0, round(cx - side / 2))
+        y0 = max(0, round(cy - side / 2))
+        x1 = min(width, round(cx + side / 2))
+        y1 = min(height, round(cy + side / 2))
+        crop = image[y0:y1, x0:x1] if (x1 - x0 >= 32 and y1 - y0 >= 32) else aligned
+        resized = cv2.resize(crop, (160, 160), interpolation=cv2.INTER_AREA)
+        ok, encoded = cv2.imencode(".jpg", resized, [cv2.IMWRITE_JPEG_QUALITY, 86])
+        return encoded.tobytes() if ok else None
+
+    def _feature(self, image: np.ndarray, face: np.ndarray) -> np.ndarray:
+        feature, _ = self._feature_and_thumbnail(image, face)
+        return feature
 
     def _detect(self, image: np.ndarray) -> list[np.ndarray]:
         height, width = image.shape[:2]
@@ -169,19 +195,25 @@ class FaceEngine:
                     continue
                 box = (left, top, right - left, bottom - top)
                 face_id = hashlib.sha256(f"{digest}:{box}".encode()).hexdigest()[:20]
-                issue, feature = self._inspect_face(image, detection, box)
-                faces.append(Face(face_id, box, feature, issue))
-        return image, sorted(faces, key=lambda face: (face.box[1], face.box[0]))
+                points = detection[4:14].reshape(5, 2)
+                landmarks = (
+                    tuple((float(px), float(py)) for px, py in points)
+                    if np.isfinite(points).all()
+                    else None
+                )
+                issue, feature, thumbnail = self._inspect_face(image, detection, box)
+                faces.append(Face(face_id, box, feature, issue, landmarks, thumbnail))
+        return image, sorted(faces, key=lambda face: (face.box[0], face.box[1]))
 
     def _inspect_face(
         self, image: np.ndarray, detection: np.ndarray, box: tuple[int, int, int, int]
-    ) -> tuple[str | None, np.ndarray | None]:
+    ) -> tuple[str | None, np.ndarray | None, bytes | None]:
         left, top, width, height = box
         if min(width, height) < MIN_QUERY_FACE_SIDE:
-            return "too_small", None
+            return "too_small", None, None
         points = detection[4:14].reshape(5, 2)
         if not np.isfinite(points).all() or max(np.ptp(points, axis=0)) < 3:
-            return "poor_landmarks", None
+            return "poor_landmarks", None, None
         pad = max(width, height) // 2
         x0, y0 = max(0, left - pad), max(0, top - pad)
         crop = image[y0:top + height + pad, x0:left + width + pad]
@@ -191,9 +223,10 @@ class FaceEngine:
         face[4:14:2] -= x0
         face[5:14:2] -= y0
         try:
-            return None, self._feature(crop, face)
+            feature, thumbnail = self._feature_and_thumbnail(crop, face)
+            return None, feature, thumbnail
         except (cv2.error, PhotoError):
-            return "poor_landmarks", None
+            return "poor_landmarks", None, None
 
 
 @lru_cache(maxsize=1)
